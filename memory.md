@@ -88,6 +88,20 @@ Backend tasks are done. Remaining, in order:
 ## Frontend, 26 Nov
 Anuj chose to have Claude build the frontend (originally Abhi's). Run with `python -m http.server 5173 --directory frontend`; the backend only allows CORS from port 5173. `result.html?sample=1` replays the real recorded Two Sum runs with example hint text, clearly labelled, for demos. 35 `node --test` tests. Tested live against the real backend on PostgreSQL: sign-up with consent, submit, then FAILED "runner unavailable" as expected. The project report is `D:/Download/pdf/MentorLens_Project_Report_v2`.
 
+## Dashboard, motion and UX (23 Dec, branch `anuj-dashboard-ux`)
+- **Backend:** `GET /api/submissions` returns the student's own rows, newest first, at most 50: `id, status, question` (140 characters), `createdAt, score, firstDifferenceLine, hintLevel`. It never returns code. 129 backend tests.
+- **`index.html`:** the landing page. Its animated hero steps through Two Sum next to the correct version and stops at the first difference (step 8, line 9).
+- **`dashboard.html`:** stat tiles that count up, a score trend chart, a status bar and recent submissions. It polls while any are queued or running. `?sample=1` shows example data with no login.
+- **Motion:** `js/motion.js` (reveal on scroll) and CSS motion tokens. All of it is off under reduced motion. No animation library.
+- **UX:**
+  - The top bar has Dashboard first, and login now goes to the dashboard.
+  - Toasts.
+  - Show/hide password.
+  - Workspace: draft autosave per email, "Load example", Ctrl+Enter, unsaved-changes warning and character counters.
+  - Result page: a progress stepper (Queued, Running, Comparing, Writing feedback) and a "Back to dashboard" link.
+- **Frontend tests:** 41.
+- **Built by:** 4 subagents in parallel, each on separate files.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.
@@ -96,7 +110,7 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 ## Not built
 - Runner (Tasks 2-4): no `POST /run` yet. Only the Pylint analysis exists.
 - Samples (Task 13): only `two_sum_sorted_wrong_pointer` exists.
-- Dashboard (Task 15): `GET /api/students/me/progress` doesn't exist.
+- Dashboard (Task 15): built on 23 Dec as `GET /api/submissions` plus `dashboard.html`. There is no separate `/progress` endpoint, because the page works out its stats from the list.
 
 ## Open decisions
 1. **Team split, waiting for Anuj.** Proposal: Anuj keeps the backend, JSON passing and the AI call. Aryan's Python service takes the runner and analysis (`/analyze`: Pylint findings, measured complexity, first difference, score). This would move Java code to Python and change the design, plan and contract. Fallback: move only Pylint and measured complexity.

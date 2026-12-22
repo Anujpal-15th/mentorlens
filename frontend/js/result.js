@@ -11,6 +11,7 @@ import {
   buildSampleSubmission, sampleHint, SAMPLE_BANNER, SAMPLE_CODE, SAMPLE_CORRECT_CODE,
   SAMPLE_QUESTION, SAMPLE_INPUT, SAMPLE_EXPECTED,
 } from './sample.js';
+import { reveal, expand } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 const HINT_NAMES = ['Nudge', 'Pointer', 'Guided fix', 'Correct version'];
@@ -18,19 +19,25 @@ const HINT_NAMES = ['Nudge', 'Pointer', 'Guided fix', 'Correct version'];
 const S = {
   id: null, sample: false, meta: null, result: null, view: null, replay: null,
   studentCode: null, correctCode: null, hints: [], panes: [], timer: null, pauseAtDiff: false,
-  hintBusy: false, hintError: null, revealed: 1,
+  hintBusy: false, hintError: null, revealed: 1, shownHints: null,
 };
 
 /* ---------------- Waiting, failed and error states ---------------- */
 
+// The server only reports QUEUED, RUNNING, DONE and FAILED, so "Comparing runs" and
+// "Writing feedback" are shown as still to come while it is RUNNING rather than faked on a timer.
+const STAGES = ['Queued', 'Running your code', 'Comparing runs', 'Writing feedback'];
+
 function renderStatus(sub) {
   const v = progressView(sub);
-  const order = ['queued', 'running', 'done'];
-  const at = order.indexOf(v.state);
-  const track = el('div', { class: 'steps-track', 'aria-hidden': 'true' },
-    ['Queued', 'Running', 'Done'].map((label, i) => el('div', {
-      class: `track-step${i < at || v.state === 'done' ? ' is-done' : ''}${i === at && v.state !== 'done' ? ' is-active' : ''}`,
-    }, el('span', { class: 'track-dot' }, i < at ? '✓' : String(i + 1)), label)));
+  const at = v.state === 'running' ? 1 : 0;
+  const key = `${v.state}|${v.detail}`;
+  if ($('status').firstElementChild?.dataset.key === key) return; // same poll answer: don't redraw or re-announce
+  const track = el('ol', { class: 'steps-track', 'aria-label': 'Progress' },
+    STAGES.map((label, i) => el('li', {
+      class: `track-step${i < at ? ' is-done' : ''}${i === at ? ' is-active' : ''}`,
+      'aria-current': i === at ? 'step' : null,
+    }, el('span', { class: 'track-dot', 'aria-hidden': 'true' }, i < at ? '✓' : String(i + 1)), label)));
   if (v.state === 'failed') {
     $('status').replaceChildren(el('div', { class: 'card progress-card fade-in' },
       el('h1', {}, v.title),
@@ -40,7 +47,7 @@ function renderStatus(sub) {
         el('a', { class: 'btn', href: 'result.html?sample=1' }, 'See the sample result'))));
     return;
   }
-  $('status').replaceChildren(el('div', { class: 'card progress-card' },
+  $('status').replaceChildren(el('div', { class: 'card progress-card', 'data-key': key },
     el('span', { class: 'spinner', style: { color: 'var(--accent)', width: '28px', height: '28px' } }),
     el('h1', { style: { marginTop: '14px' } }, v.state === 'queued' ? 'Waiting in the queue' : 'Analysing your solution'),
     track,
@@ -139,6 +146,8 @@ function buildPane(side) {
   const code = mine ? S.studentCode : S.correctCode;
   const fd = S.view.firstDifference;
   const { list, items } = codeList(code, maxLine(trace), { diffLine: mine && fd ? fd.line : null });
+  const cursor = el('li', { class: 'code-cursor', 'aria-hidden': 'true', hidden: true });
+  list.prepend(cursor);
   const chips = el('div', { class: 'pane-meta' });
   const varsBody = el('tbody');
   const drawings = el('div', { class: 'drawings' });
@@ -157,7 +166,7 @@ function buildPane(side) {
     el('div', { class: 'pane-section' }, el('h3', {}, 'Variables'), el('table', { class: 'vars' },
       el('caption', { class: 'sr-only' }, mine ? 'Your variables at this step' : 'Correct run variables at this step'), varsBody)),
     dataSection);
-  return { side, root, items, chips, varsBody, drawings, dataSection, drawMap: new Map() };
+  return { side, root, items, cursor, chips, varsBody, drawings, dataSection, drawMap: new Map() };
 }
 
 function buildPanes() {
@@ -179,6 +188,13 @@ function renderPane(p, c) {
   const line = step ? Number(step.line) : null;
 
   p.items.forEach((li, i) => li.classList.toggle('is-current', i + 1 === line));
+  const current = p.items[line - 1];
+  p.cursor.hidden = !current;
+  if (current) {
+    p.cursor.style.transform = `translateY(${current.offsetTop}px)`;
+    p.cursor.style.height = `${current.offsetHeight}px`;
+    p.cursor.classList.toggle('is-diff', current.classList.contains('is-diff'));
+  }
   p.chips.replaceChildren(...[
     step && el('span', { class: 'chip-dark' }, `line ${line}`),
     step && el('span', { class: 'chip-dark' }, step.event),
@@ -225,6 +241,7 @@ function render() {
   for (const p of S.panes) renderPane(p, c);
   const callout = $('callout');
   if (callout) callout.classList.toggle('is-at', c.atDifference);
+  $('diff-marker').classList.toggle('is-at', c.atDifference);
 }
 
 function setPlaying(on) {
@@ -379,7 +396,7 @@ function paintHints() {
   const list = el('div', { class: 'hint-list', 'aria-live': 'polite' }, gap.length ? el('div', { class: 'hint' },
     el('div', { class: 'hint-level' }, `Level${gap.length > 1 ? 's' : ''} ${gap.join(', ')}`),
     el('p', {}, 'Earlier hints were opened on another device or in another session, so they are not shown here.')) : null, S.hints.map((h) => {
-    const card = el('div', { class: 'hint' },
+    const card = el('div', { class: 'hint', 'data-level': h.level },
       el('div', { class: 'hint-level' }, `Level ${h.level} · ${HINT_NAMES[h.level - 1] || ''}`),
       el('p', {}, h.text));
     if (h.level === 4 && h.correctCode) card.append(fixBlock(h.correctCode));
@@ -392,10 +409,13 @@ function paintHints() {
     class: `btn ${top < 4 || again ? 'btn-primary' : ''} btn-block`, type: 'button',
     disabled: S.hintBusy || (top >= 4 && !again) ? true : null, onclick: requestHint,
   }, S.hintBusy ? [el('span', { class: 'spinner' }), 'Loading hint'] : again ? 'Show the correct version again' : top >= 4 ? 'All hints shown' : `Show hint ${next} · ${HINT_NAMES[next - 1]}`);
+  const seen = S.shownHints;
+  S.shownHints = new Set(S.hints.map((h) => h.level));
   hintHost.replaceChildren(...[ladder, list,
     S.hintError && el('div', { style: { marginBottom: '10px' } }, alertBox('error', S.hintError)), button,
     top < 4 && el('p', { style: { color: 'var(--muted)', fontSize: '0.8rem', marginTop: '8px', textAlign: 'center' } }, 'Try each hint before asking for the next one. Level 4 shows the full fix.'),
   ].filter(Boolean));
+  if (seen) for (const card of list.querySelectorAll('[data-level]')) if (!seen.has(Number(card.dataset.level))) expand(card);
 }
 
 function fixBlock(correct) {
@@ -474,6 +494,7 @@ function renderResult(sub) {
   renderMentor(); // sets the correct code from a stored level 4 hint before the panes are built
   renderQuality();
   renderReplay();
+  reveal('#result .card');
 }
 
 async function loadSample() {
@@ -509,6 +530,7 @@ async function loadSubmission() {
 
 const loc = readLocation(location.search);
 renderTopBar(loc.sample ? 'sample' : null);
+$('back-link').hidden = !api.token();
 if (loc.sample) loadSample();
 else if (!loc.id) renderEmpty();
 else if (requireAuth()) {

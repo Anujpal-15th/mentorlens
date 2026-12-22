@@ -31,17 +31,23 @@
           <div id="auth-message" aria-live="polite"></div>
           <div class="field">
             <label for="email">Email</label>
-            <input class="input" id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@university.edu">
+            <input class="input" id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@university.edu" aria-describedby="email-error">
+            <span class="field-error" id="email-error" role="alert"></span>
           </div>
           <div class="field">
             <label for="password">Password</label>
-            <input class="input" id="password" name="password" type="password" autocomplete="current-password" required maxlength="72">
+            <div class="pw-wrap">
+              <input class="input" id="password" name="password" type="password" autocomplete="current-password" required maxlength="72" aria-describedby="password-help password-error">
+              <button class="btn btn-ghost btn-sm pw-toggle" id="pw-toggle" type="button" aria-label="Show password" aria-controls="password">Show</button>
+            </div>
             <span class="help" id="password-help" hidden>At least 8 characters.</span>
+            <span class="field-error" id="password-error" role="alert"></span>
           </div>
           <label class="check" id="consent-row" hidden>
-            <input type="checkbox" id="consent" name="consent">
+            <input type="checkbox" id="consent" name="consent" aria-describedby="consent-error">
             <span>I agree that my code is sent to a third-party AI provider (Google Gemini) for analysis.</span>
           </label>
+          <span class="field-error" id="consent-error" role="alert"></span>
           <button class="btn btn-primary btn-block" id="auth-submit" type="submit">Log in</button>
         </form>
 

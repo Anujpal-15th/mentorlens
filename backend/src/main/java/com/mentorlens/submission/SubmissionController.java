@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
@@ -72,6 +74,37 @@ class SubmissionController {
         });
         queue.enqueue(s.getId());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("id", s.getId(), "status", "QUEUED"));
+    }
+
+    @GetMapping
+    List<Map<String, Object>> list(@AuthenticationPrincipal Jwt jwt) {
+        return submissions.findTop50ByUser_IdOrderByCreatedAtDesc(UUID.fromString(jwt.getSubject()))
+            .stream().map(this::summary).toList();
+    }
+
+    /** One history row: never the code, the correct version or the error. */
+    private Map<String, Object> summary(Submission s) {
+        JsonNode result = s.status == SubmissionStatus.DONE && s.resultJson != null
+            ? json.readTree(s.resultJson) : json.nullNode();
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", s.id);
+        row.put("status", s.status);
+        row.put("question", preview(s.question));
+        row.put("createdAt", s.createdAt);
+        row.put("score", number(result.path("score")));
+        row.put("firstDifferenceLine", number(result.path("firstDifference").path("line")));
+        row.put("hintLevel", s.hintLevel == null ? 0 : s.hintLevel);
+        return row;
+    }
+
+    private static Integer number(JsonNode node) {
+        return node.isNumber() ? node.intValue() : null;
+    }
+
+    private static String preview(String question) {
+        String line = question.replaceAll("(?U)\\s+", " ").strip();
+        if (line.length() <= 140) return line;
+        return line.substring(0, Character.isHighSurrogate(line.charAt(139)) ? 139 : 140); // never half an emoji
     }
 
     @GetMapping("/{id}")

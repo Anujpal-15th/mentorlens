@@ -42,6 +42,31 @@ Response: HTTP 202
 { "id": "abc123", "status": "QUEUED" }
 ```
 
+### List your submissions
+
+`GET /api/submissions`
+
+The signed-in student's own submissions, newest first, at most 50. No body. A student with none gets `[]`.
+
+```json
+[
+  {
+    "id": "abc123",
+    "status": "DONE",
+    "question": "Given a sorted array, return the 1-based positions of the two numbers that add up to target.",
+    "createdAt": "2026-12-23T10:15:30.123456Z",
+    "score": 72,
+    "firstDifferenceLine": 9,
+    "hintLevel": 1
+  }
+]
+```
+
+- `question` is the start of the question on one line, at most 140 characters.
+- `score` and `firstDifferenceLine` come from the result. Each is `null` unless `status` is `DONE` and the result has it.
+- `hintLevel` is the last hint level shown, or `0` when there is none.
+- Code, the correct version and error messages are never included.
+
 ### Check a submission
 
 `GET /api/submissions/{id}`

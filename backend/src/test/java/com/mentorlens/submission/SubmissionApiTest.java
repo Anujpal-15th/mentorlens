@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -240,6 +241,54 @@ class SubmissionApiTest {
             submissions.delete(first);
             submissions.delete(second);
         }
+    }
+
+    @Test
+    void listIsEmptyForANewStudentAndNeedsAToken() throws Exception {
+        mvc.perform(get("/api/submissions").header("Authorization", register("l1@x.com")))
+            .andExpect(status().isOk()).andExpect(content().json("[]", JsonCompareMode.STRICT));
+        mvc.perform(get("/api/submissions"))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void listShowsOwnRowsNewestFirstWithResultSummary() throws Exception {
+        String token = register("l2@x.com");
+        register("l3@x.com");
+        row("l3@x.com", SubmissionStatus.DONE, Instant.now());
+        Submission old = row("l2@x.com", SubmissionStatus.FAILED, Instant.parse("2026-01-01T10:00:00Z"));
+        old.setError("SECRET-ERROR");
+        submissions.save(old);
+        Submission done = row("l2@x.com", SubmissionStatus.DONE, Instant.parse("2026-02-01T10:00:00Z"));
+        done.question = "  Two\n\tsum " + "x".repeat(200);
+        done.setResultJson("{\"score\":72,\"firstDifference\":{\"step\":8,\"line\":9}}");
+        done.setCorrectCode("SECRET-CODE");
+        done.setHintLevel(2);
+        submissions.save(done);
+
+        mvc.perform(get("/api/submissions").header("Authorization", token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].id").value(done.getId().toString()))
+            .andExpect(jsonPath("$[0].status").value("DONE"))
+            .andExpect(jsonPath("$[0].question").value("Two sum " + "x".repeat(132)))
+            .andExpect(jsonPath("$[0].createdAt").value("2026-02-01T10:00:00Z"))
+            .andExpect(jsonPath("$[0].score").value(72))
+            .andExpect(jsonPath("$[0].firstDifferenceLine").value(9))
+            .andExpect(jsonPath("$[0].hintLevel").value(2))
+            .andExpect(jsonPath("$[0].code").doesNotExist())
+            .andExpect(jsonPath("$[1].id").value(old.getId().toString()))
+            .andExpect(jsonPath("$[1].score").value(Matchers.nullValue()))
+            .andExpect(jsonPath("$[1].firstDifferenceLine").value(Matchers.nullValue()))
+            .andExpect(jsonPath("$[1].hintLevel").value(0))
+            .andExpect(content().string(Matchers.not(Matchers.containsString("SECRET"))));
+    }
+
+    @Test
+    void listStopsAtFiftyRows() throws Exception {
+        String token = register("l4@x.com");
+        for (int i = 0; i < 51; i++) row("l4@x.com", SubmissionStatus.DONE, Instant.now());
+        mvc.perform(get("/api/submissions").header("Authorization", token))
+            .andExpect(jsonPath("$.length()").value(50));
     }
 
     @Test

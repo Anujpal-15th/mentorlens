@@ -1,0 +1,66 @@
+/* Progress dashboard. Tokens and shared components come from app.css. */
+#dash { display: flex; flex-direction: column; gap: 18px; }
+.dash-error { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+.dash-error .alert { flex: 1; min-width: 240px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
+.kpi-label { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+
+.dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { font: 500 11px var(--font-sans); fill: var(--muted); }
+.chart .grid { stroke: var(--border); }
+.chart .area { fill: var(--accent); opacity: 0.1; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+.chart .point { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+.chart .point:hover { fill: var(--accent); }
+.chart-empty { color: var(--muted); text-align: center; padding: 56px 12px; }
+
+.stackbar { display: flex; gap: 3px; height: 18px; border-radius: 9px; overflow: hidden; }
+.seg { flex-basis: 0; min-width: 6px; }
+.seg-done { background: var(--good); }
+.seg-failed { background: var(--bad); }
+.seg-pending { background: var(--warn); }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.legend li { display: flex; align-items: center; gap: 10px; }
+.legend strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+.recent { list-style: none; margin: -8px 0; padding: 0; }
+.recent li { display: grid; grid-template-columns: minmax(0, 1fr) 100px 90px auto; gap: 12px; align-items: center; padding: 12px 0; }
+.recent li + li { border-top: 1px solid var(--border); }
+.recent .pill { justify-self: start; }
+.recent .pill svg { width: 13px; height: 13px; }
+.recent-main { display: flex; flex-direction: column; min-width: 0; }
+.recent-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.recent time { color: var(--muted); font-size: 0.8rem; }
+
+.empty-art { width: 200px; max-width: 100%; margin-bottom: 14px; }
+
+.skeleton { background: linear-gradient(100deg, var(--surface) 30%, var(--border) 50%, var(--surface) 70%) 0 0 / 250% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton-tile { height: 92px; }
+.skeleton-chart { height: 280px; }
+
+.enter .rise { animation: fade-up 0.45s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.enter .chart .line { animation: draw 1.2s var(--ease) 0.35s both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+@media (max-width: 960px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .recent li { grid-template-columns: auto auto 1fr; gap: 8px; }
+  .recent-main { grid-column: 1 / -1; }
+  .recent li > .btn { justify-self: end; }
+}
+@media (max-width: 420px) {
+  .kpis { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .enter .rise, .enter .chart .line { animation: none; }
+}

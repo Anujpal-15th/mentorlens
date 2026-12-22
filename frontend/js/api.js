@@ -86,6 +86,7 @@ export function createApi({
     login: (email, password) => authenticate('/api/auth/login', { email, password }),
     register: (email, password, consent) => authenticate('/api/auth/register', { email, password, consent }),
     submit: (payload) => request('POST', '/api/submissions', payload),
+    listSubmissions: () => request('GET', '/api/submissions'),
     getSubmission: (id) => request('GET', `/api/submissions/${encodeURIComponent(id)}`),
     nextHint: (id) => request('GET', `/api/submissions/${encodeURIComponent(id)}/hints/next`),
     token: () => readKey(storage, TOKEN_KEY),
