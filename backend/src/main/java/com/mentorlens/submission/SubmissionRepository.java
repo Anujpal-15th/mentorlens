@@ -19,6 +19,11 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
 
     long countByStatusAndCreatedAtBefore(SubmissionStatus status, Instant createdAt);
 
+    long countByUser_IdAndCreatedAtGreaterThanEqual(UUID userId, Instant since);
+
+    /** AI uses by all students since the given time, not counting this submission. */
+    long countByAiUsedAtGreaterThanEqualAndIdNot(Instant since, UUID id);
+
     @Modifying @Transactional
     @Query("update Submission s set s.status = com.mentorlens.submission.SubmissionStatus.RUNNING"
         + " where s.id = :id and s.status = com.mentorlens.submission.SubmissionStatus.QUEUED")

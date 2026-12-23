@@ -1,14 +1,14 @@
 // Result page: waiting state, verdict, side-by-side replay, AI mentor panel.
-import { api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, loadJson, toast } from './ui.js';
+import { api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, storeSubmission, loadJson, toast } from './ui.js';
 import {
   readLocation, pollSubmission, progressView, resultView, lineDiff,
-  requestNextHint, topLevel, missingLevels, hintsForStorage,
+  requestNextHint, topLevel, missingLevels, hintsForStorage, draftFromMeta,
 } from './result-model.js';
 import { createReplay, differingVariables, changedVariables, differenceCallout } from './replay.js';
 import { drawInto, kindOf } from './drawings.js';
 import { formatValue } from './format.js';
 import {
-  buildSampleSubmission, sampleHint, SAMPLE_BANNER, SAMPLE_CODE, SAMPLE_CORRECT_CODE,
+  buildSampleSubmission, sampleHint, SAMPLE_BANNER, SAMPLE_CODE,
   SAMPLE_QUESTION, SAMPLE_INPUT, SAMPLE_EXPECTED,
 } from './sample.js';
 import { reveal, expand } from './motion.js';
@@ -19,7 +19,7 @@ const HINT_NAMES = ['Nudge', 'Pointer', 'Guided fix', 'Correct version'];
 const S = {
   id: null, sample: false, meta: null, result: null, view: null, replay: null,
   studentCode: null, correctCode: null, hints: [], panes: [], timer: null, pauseAtDiff: false,
-  hintBusy: false, hintError: null, revealed: 1, shownHints: null,
+  hintBusy: false, hintError: null, revealed: 1, hintsPainted: false,
 };
 
 /* ---------------- Waiting, failed and error states ---------------- */
@@ -44,7 +44,7 @@ function renderStatus(sub) {
       el('div', { style: { margin: '18px 0' } }, alertBox('error', v.detail)),
       el('div', { class: 'row', style: { justifyContent: 'center' } },
         S.meta?.code ? el('button', { class: 'btn btn-primary', type: 'button', onclick: resubmit }, 'Try again') : null,
-        el('a', { class: `btn${S.meta?.code ? '' : ' btn-primary'}`, href: 'workspace.html' }, 'Edit and resubmit'),
+        el('a', { class: `btn${S.meta?.code ? '' : ' btn-primary'}`, href: 'workspace.html', onclick: saveDraft }, 'Edit and resubmit'),
         el('a', { class: 'btn', href: 'result.html?sample=1' }, 'See the sample result'))));
     return;
   }
@@ -56,6 +56,12 @@ function renderStatus(sub) {
     el('p', { class: 'progress-detail', style: { fontSize: '0.8rem', marginTop: '10px' } }, 'You can reload or come back to this page; it keeps checking the same submission.')));
 }
 
+// The workspace restores its draft on load, so write this submission there first.
+function saveDraft() {
+  const draft = draftFromMeta(S.meta);
+  if (draft) storeJson(`mentorlens.draft.${api.email() || ''}`, draft);
+}
+
 // Sends the same code, question and test again as a new submission.
 async function resubmit(e) {
   const btn = e.currentTarget;
@@ -64,7 +70,7 @@ async function resubmit(e) {
   const { code, question, inputText, expectedText } = S.meta;
   try {
     const reply = await api.submit({ language: 'python', question, code, failingTest: { inputText, expectedText } });
-    storeJson(`mentorlens.sub.${reply.id}`, S.meta);
+    storeSubmission(reply.id, S.meta);
     location.assign(`result.html?id=${encodeURIComponent(reply.id)}`);
   } catch (err) {
     if (err.status === 401) return;
@@ -119,7 +125,8 @@ function renderVerdict() {
       notes),
     el('div', { class: 'verdict-side' },
       el('span', { class: `pill ${tonePill}` }, el('span', { class: 'dot' }), v.outcome.label),
-      S.meta?.inputText ? el('span', { class: 'pill', title: 'Failing test input' }, el('span', { class: 'mono' }, S.meta.inputText)) : null)));
+      S.meta?.inputText ? el('span', { class: 'pill', title: 'Failing test input' }, el('span', { class: 'mono' }, S.meta.inputText)) : null,
+      v.explanation ? el('a', { class: 'hints-link', href: '#hints' }, 'Go to hints') : null)));
 }
 
 /* ---------------- Code panes ---------------- */
@@ -148,6 +155,7 @@ function codeList(code, lineCount, marks = {}) {
     const src = el('span', { class: 'src' });
     if (text === null) src.append(el('span', { class: 'redacted', style: { width: `${28 + ((n * 37) % 45)}%` } }));
     else src.append(highlight(text));
+    if (marks.diffLine === n) src.append(el('span', { class: 'caused' }, 'caused it'));
     const li = el('li', { class: [marks.diffLine === n ? 'is-diff' : '', marks.added?.has(n) ? 'is-added' : ''].join(' ').trim() || null },
       el('span', { class: 'ln' }, String(n)), src);
     list.append(li);
@@ -212,11 +220,10 @@ function renderPane(p, c) {
   if (current) {
     p.cursor.style.transform = `translateY(${current.offsetTop}px)`;
     p.cursor.style.height = `${current.offsetHeight}px`;
-    p.cursor.classList.toggle('is-diff', current.classList.contains('is-diff'));
   }
   p.chips.replaceChildren(...[
     step && el('span', { class: 'chip-dark' }, `line ${line}`),
-    step && el('span', { class: 'chip-dark' }, step.event),
+    step && step.event !== 'line' && el('span', { class: 'chip-dark' }, step.event),
     held && el('span', { class: 'chip-dark warn' }, `ended at step ${step.step}`),
     mine && c.atDifference && el('span', { class: 'chip-dark bad' }, 'first difference'),
   ].filter(Boolean));
@@ -270,6 +277,7 @@ function setPlaying(on) {
   b.replaceChildren(icon(on ? 'pause' : 'play'));
   b.setAttribute('aria-label', on ? 'Pause' : 'Play');
   b.classList.toggle('is-playing', on);
+  $('step-counter').setAttribute('aria-live', on ? 'off' : 'polite'); // don't read every step aloud
   if (!on) return;
   if (S.replay.current().isLast) S.replay.first();
   S.pauseAtDiff = S.replay.current().index < S.replay.differenceIndex;
@@ -299,6 +307,12 @@ function wireControls() {
   $('speed').addEventListener('change', () => { if (S.timer) setPlaying(true); });
   $('scrubber').addEventListener('input', (e) => { setPlaying(false); S.replay.goTo(Number(e.target.value)); render(); });
   $('btn-jump').addEventListener('click', act(() => S.replay.jumpToDifference()));
+  for (const b of $('pane-toggle').children) b.addEventListener('click', () => {
+    $('panes').dataset.show = b.dataset.show;
+    for (const o of $('pane-toggle').children) o.setAttribute('aria-pressed', String(o === b));
+    render(); // the cursor can only be measured once the pane is visible
+  });
+  matchMedia('(max-width: 640px)').addEventListener('change', render);
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     if (e.altKey || e.ctrlKey || e.metaKey || t.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -334,7 +348,7 @@ function renderReplay() {
         el('div', { style: { marginTop: '4px', fontSize: '0.85rem', color: '#991b1b' } },
           'Both runs are aligned step by step. Up to this step they match; from here they part.'))));
   } else {
-    notes.append(el('div', { style: { margin: '14px 16px 0' } }, alertBox('info', `${S.view.compare.reason} Compare your output with the expected output above.`)));
+    notes.append(el('div', { style: { margin: '14px 16px 0' } }, alertBox('info', S.view.compare.reason)));
   }
   const sc = $('scrubber');
   sc.max = String(Math.max(S.replay.total - 1, 0));
@@ -350,6 +364,7 @@ function renderReplay() {
     marker.hidden = false;
   }
   buildPanes();
+  $('pane-toggle').hidden = !side;
   wireControls();
   if (S.replay.differenceIndex >= 0) S.replay.jumpToDifference();
   render();
@@ -364,22 +379,26 @@ function renderExplanation(body) {
     return;
   }
   const parts = [['What', 'What happened', ex.what], ['Where', 'Where it goes wrong', ex.where], ['Why', 'Why it is wrong', ex.why]];
-  const tabs = el('div', { class: 'reveal-steps', role: 'tablist', 'aria-label': 'Explanation steps' });
   const list = el('div', { class: 'explain-list', 'aria-live': 'polite' });
   const more = el('button', { class: 'btn btn-sm', type: 'button' });
-  const paint = () => {
-    tabs.replaceChildren(...parts.map(([short], i) => el('button', {
-      class: 'reveal-tab', type: 'button', role: 'tab', 'aria-selected': String(i < S.revealed),
-      disabled: i > S.revealed ? true : null,
-      onclick: () => { S.revealed = Math.max(S.revealed, i + 1); paint(); },
-    }, el('span', { class: 'n' }, String(i + 1)), short)));
-    list.replaceChildren(...parts.slice(0, S.revealed).map(([, title, text]) => el('div', { class: 'explain-item' }, el('h3', {}, title), el('p', {}, text))));
+  const tabs = parts.map(([short], i) => el('button', {
+    class: 'reveal-tab', type: 'button', onclick: () => show(i + 1),
+  }, el('span', { class: 'n' }, String(i + 1)), short));
+  function show(n) {
+    S.revealed = Math.max(S.revealed, n);
+    tabs.forEach((t, i) => {
+      t.setAttribute('aria-pressed', String(i < S.revealed));
+      t.disabled = i > S.revealed;
+    });
+    for (const [, title, text] of parts.slice(list.childElementCount, S.revealed)) {
+      list.append(el('div', { class: 'explain-item' }, el('h3', {}, title), el('p', {}, text)));
+    }
     more.hidden = S.revealed >= 3;
     more.textContent = S.revealed === 1 ? 'Show where' : 'Show why';
-  };
-  more.addEventListener('click', () => { S.revealed = Math.min(3, S.revealed + 1); paint(); });
-  paint();
-  body.append(tabs, list, el('div', { style: { marginTop: '12px' } }, more));
+  }
+  more.addEventListener('click', () => show(S.revealed + 1));
+  show(S.revealed);
+  body.append(el('div', { class: 'reveal-steps', role: 'group', 'aria-label': 'Explanation steps' }, tabs), list, el('div', { style: { marginTop: '12px' } }, more));
 }
 
 function hintKey() { return `mentorlens.hints.${S.id}`; }
@@ -412,29 +431,41 @@ function paintHints() {
     el('div', { class: 'ladder-fill', style: { width: `${(Math.max(top - 1, 0) / 3) * 75}%` } }),
     HINT_NAMES.map((name, i) => el('div', { class: `rung${i < top ? ' is-on' : ''}`, role: 'listitem' },
       el('span', { class: 'dot' }, String(i + 1)), name)));
-  const list = el('div', { class: 'hint-list', 'aria-live': 'polite' }, gap.length ? el('div', { class: 'hint' },
+  const [ladderHost, list, foot] = hintHost.children;
+  const note = gap.length ? el('div', { class: 'hint hint-gap' },
     el('div', { class: 'hint-level' }, `Level${gap.length > 1 ? 's' : ''} ${gap.join(', ')}`),
-    el('p', {}, 'Earlier hints were opened on another device or in another session, so they are not shown here.')) : null, S.hints.map((h) => {
-    const card = el('div', { class: 'hint', 'data-level': h.level },
+    el('p', {}, 'Earlier hints were opened on another device or in another session, so they are not shown here.')) : null;
+  const oldNote = list.querySelector('.hint-gap');
+  if (oldNote?.textContent !== note?.textContent) {
+    oldNote?.remove();
+    if (note) list.prepend(note);
+  }
+  // The list is a live region that stays in the page: only added or changed cards are announced.
+  for (const h of S.hints) {
+    const old = list.querySelector(`[data-level="${h.level}"]`);
+    const key = JSON.stringify([h.text, h.correctCode]);
+    if (old?.dataset.key === key) continue;
+    const card = el('div', { class: 'hint', 'data-level': h.level, 'data-key': key },
       el('div', { class: 'hint-level' }, `Level ${h.level} · ${HINT_NAMES[h.level - 1] || ''}`),
       el('p', {}, h.text));
     if (h.level === 4 && h.correctCode) card.append(fixBlock(h.correctCode));
     else if (h.level === 4) card.append(el('p', { style: { color: 'var(--muted)', fontSize: '0.85rem', marginTop: '6px' } }, 'The correct code is not saved in this browser. Show it again below.'));
-    return card;
-  }));
+    if (old) old.replaceWith(card);
+    else list.insertBefore(card, [...list.children].find((c) => Number(c.dataset.level) > h.level) || null);
+    if (!old && S.hintsPainted) expand(card);
+  }
+  S.hintsPainted = true;
   const next = top + 1;
   const again = top >= 4 && !S.correctCode; // level 4 repeats, so the code can be fetched again
   const button = el('button', {
     class: `btn ${top < 4 || again ? 'btn-primary' : ''} btn-block`, type: 'button',
     disabled: S.hintBusy || (top >= 4 && !again) ? true : null, onclick: requestHint,
   }, S.hintBusy ? [el('span', { class: 'spinner' }), 'Loading hint'] : again ? 'Show the correct version again' : top >= 4 ? 'All hints shown' : `Show hint ${next} · ${HINT_NAMES[next - 1]}`);
-  const seen = S.shownHints;
-  S.shownHints = new Set(S.hints.map((h) => h.level));
-  hintHost.replaceChildren(...[ladder, list,
+  ladderHost.replaceChildren(ladder);
+  foot.replaceChildren(...[
     S.hintError && el('div', { style: { marginBottom: '10px' } }, alertBox('error', S.hintError)), button,
     top < 4 && el('p', { style: { color: 'var(--muted)', fontSize: '0.8rem', marginTop: '8px', textAlign: 'center' } }, 'Try each hint before asking for the next one. Level 4 shows the full fix.'),
   ].filter(Boolean));
-  if (seen) for (const card of list.querySelectorAll('[data-level]')) if (!seen.has(Number(card.dataset.level))) expand(card);
 }
 
 function fixBlock(correct) {
@@ -458,11 +489,13 @@ function renderMentor() {
   head.firstChild.firstChild.setAttribute('style', 'width:18px;height:18px;color:var(--accent)');
   const sections = [head, body];
   if (v.explanation) {
-    hintHost = el('div', { class: 'card-body', style: { borderTop: '1px solid var(--border)' } });
+    hintHost = el('div', { class: 'card-body', style: { borderTop: '1px solid var(--border)' } },
+      el('div'), el('div', { class: 'hint-list', 'aria-live': 'polite' }), el('div'));
+    S.hintsPainted = false;
     const stored = S.sample ? null : loadJson(hintKey());
     const valid = Array.isArray(stored) ? stored.filter((h) => h && Number.isInteger(h.level) && h.level >= 1 && h.level <= 4) : [];
     S.hints = valid.length ? hintsForStorage(valid) : v.hint ? [{ level: v.hint.level || 1, text: v.hint.text, correctCode: null }] : [];
-    sections.push(el('div', { class: 'card-head', style: { borderTop: '1px solid var(--border)' } }, el('h2', {}, 'Hints')), hintHost);
+    sections.push(el('div', { class: 'card-head', id: 'hints', style: { borderTop: '1px solid var(--border)' } }, el('h2', {}, 'Hints')), hintHost);
     paintHints();
   }
   $('mentor').replaceChildren(...sections);
@@ -523,7 +556,6 @@ async function loadSample() {
   $('banner').hidden = false;
   S.meta = { question: SAMPLE_QUESTION, inputText: SAMPLE_INPUT, expectedText: SAMPLE_EXPECTED };
   S.studentCode = SAMPLE_CODE;
-  S.correctCode = SAMPLE_CORRECT_CODE;
   try {
     const [wrong, correct] = await Promise.all(['two_sum_wrong', 'two_sum_correct'].map(async (n) => {
       const res = await fetch(`sample/${n}.json`);

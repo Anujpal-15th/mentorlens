@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
@@ -24,6 +25,9 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class SubmissionPipeline {
     static final int DAILY_AI_LIMIT = 20;
+    private static final double TOLERANCE = 1e-5;
+    // the first def that is not a dunder such as __init__
+    private static final Pattern METHOD = Pattern.compile("\\bdef\\s+(?!__)(\\w+)\\s*\\(", Pattern.UNICODE_CHARACTER_CLASS);
     private static final String RUNNER_DOWN = "The code runner is unavailable right now. Please try again later.";
     // trailing tokens: without this, "1 apple" would parse as the number 1. Single quotes: Python-style expected text.
     private static final JsonMapper MAPPER = JsonMapper.builder()
@@ -38,8 +42,11 @@ public class SubmissionPipeline {
     private final RunnerClient runner;
     private final AiClient ai;
     private final RunComparer comparer = new RunComparer();
+    private int globalDailyLimit;
 
-    SubmissionPipeline(SubmissionRepository submissions, RunnerClient runner, AiClient ai) {
+    SubmissionPipeline(SubmissionRepository submissions, RunnerClient runner, AiClient ai,
+                       @Value("${app.ai.global-daily-limit:300}") int globalDailyLimit) {
+        this.globalDailyLimit = globalDailyLimit;
         this.submissions = submissions;
         this.runner = runner;
         this.ai = ai;
@@ -60,8 +67,9 @@ public class SubmissionPipeline {
             Optional<AiFeedback> reply = ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run);
             if (reply.isPresent()) {
                 AiFeedback fb = reply.get();
-                RunResult correct = run(fb.correctCode(), input);
-                if (isCorrect(correct, expected)) {
+                RunResult correct = keepsMethod(s.getCode(), fb.correctCode())
+                    ? tryRun(fb.correctCode(), input) : null;
+                if (correct != null && isCorrect(correct, expected)) {
                     addFeedback(result, fb, run, correct);
                     if (submissions.isExplanationOnly(id)) { // pilot: no correct run or first difference
                         result.putNull("correctTrace");
@@ -89,9 +97,34 @@ public class SubmissionPipeline {
         }
     }
 
-    // ponytail: check-then-call, so concurrent workers may overshoot by up to 3; a per-student lock if cost matters
+    /** Null when the runner fails: the student's own result must survive a bad correct version. */
+    private RunResult tryRun(String code, String input) {
+        try {
+            return run(code, input);
+        } catch (PipelineException e) {
+            return null;
+        }
+    }
+
+    /** False when the correct version drops the student's method, for example to print the expected answer. */
+    private static boolean keepsMethod(String studentCode, String correctCode) {
+        // Any one of the student's own methods is enough; comment lines are ignored on both sides.
+        java.util.Set<String> mine = methods(studentCode);
+        return mine.isEmpty() || methods(correctCode).stream().anyMatch(mine::contains);
+    }
+
+    private static java.util.Set<String> methods(String code) {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        Matcher m = METHOD.matcher(code.replaceAll("(?m)^\\s*#.*$", ""));
+        while (m.find()) names.add(m.group(1));
+        return names;
+    }
+
+    // ponytail: check-then-call, so concurrent workers may overshoot by up to 3; a lock if cost matters
     private boolean underDailyLimit(UUID id) {
-        return submissions.countAiUsesBySameStudent(id, Instant.now().truncatedTo(ChronoUnit.DAYS)) < DAILY_AI_LIMIT;
+        Instant today = Instant.now().truncatedTo(ChronoUnit.DAYS);
+        return submissions.countAiUsesBySameStudent(id, today) < DAILY_AI_LIMIT
+            && submissions.countByAiUsedAtGreaterThanEqualAndIdNot(today, id) < globalDailyLimit;
     }
 
     private static JsonNode parseExpected(String text) {
@@ -113,7 +146,31 @@ public class SubmissionPipeline {
     }
 
     private static boolean isCorrect(RunResult run, JsonNode expected) {
-        return "NORMAL".equals(run.outcome()) && expected.equals(run.output());
+        return "NORMAL".equals(run.outcome()) && run.output() != null && sameValue(expected, run.output());
+    }
+
+    /** JSON equality, except numbers may differ by TOLERANCE, at any depth. */
+    static boolean sameValue(JsonNode a, JsonNode b) {
+        if (a.isNumber() && b.isNumber()) {
+            if (a.isIntegralNumber() && b.isIntegralNumber()) {
+                return a.bigIntegerValue().equals(b.bigIntegerValue()); // doubles would blur large integers
+            }
+            double x = a.asDouble(Double.NaN);
+            double y = b.asDouble(Double.NaN);
+            return x == y || Math.abs(x - y) <= TOLERANCE; // == covers infinities
+        }
+        if (a.isArray() && b.isArray()) {
+            if (a.size() != b.size()) return false;
+            for (int i = 0; i < a.size(); i++) {
+                if (!sameValue(a.get(i), b.get(i))) return false;
+            }
+            return true;
+        }
+        if (a.isObject() && b.isObject()) {
+            return a.size() == b.size()
+                && a.propertyNames().stream().allMatch(n -> b.has(n) && sameValue(a.get(n), b.get(n)));
+        }
+        return a.equals(b);
     }
 
     /** All AI fields start null, which is the whole result when no checked reply is available. */

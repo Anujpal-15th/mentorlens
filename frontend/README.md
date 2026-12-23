@@ -23,7 +23,7 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 | `index.html` | Landing page with an animated hero (Two Sum replay to the first difference), how it works and features. |
 | `dashboard.html` | Progress: stat tiles, score trend, status breakdown, recent submissions from `GET /api/submissions`. Polls while any are queued or running. `?sample=1` shows example data without login. Default page after login. |
 | `login.html` | Log in or sign up in one card. Sign-up needs the consent box (code is sent to Google Gemini) and sends `"consent": true`. |
-| `workspace.html` | Question, Monaco editor (prefilled with the Two Sum sample), failing test input and expected output, the third-party AI notice. Submits `POST /api/submissions` and goes to `result.html?id=<id>`. Shows 400 and 429 messages. |
+| `workspace.html` | Question, Monaco editor (starts empty with placeholders; Load example fills Two Sum, Clear empties it; the draft autosaves), failing test input and expected output, the third-party AI notice. Submits `POST /api/submissions` and goes to `result.html?id=<id>`. Shows 400 and 429 messages. |
 | `result.html?id=<id>` | Polls `GET /api/submissions/{id}` every 2 seconds (Queued with position, Running, Done, Failed). Reload-safe: it only reads the id from the URL and never resubmits. Shows the verdict, the side-by-side replay, the AI mentor panel (What / Where / Why, hint ladder 1 to 4 via `GET /api/submissions/{id}/hints/next`) and score, complexity and mistake type. |
 | `result.html?sample=1` | Sample mode, no login or backend needed. Built from the two real recorded traces in `sample/` (copies of `backend/src/test/resources/traces/`). The explanation and hints are example text, and the page says so. Hints are local. |
 
@@ -35,7 +35,7 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 - Variables flash when they change and are highlighted where the two runs differ.
 - Drawings: arrays as boxes with integer variables that are valid indexes shown as sliding pointers, strings as character boxes, dicts as tables, 2D lists as grids, linked lists (`{val, next}`) and trees (`{val, left, right}`) as nodes. Anything else falls back to JSON.
 - When `correctTrace` or `firstDifference` is null, only your run is shown, with the reason.
-- The correct code is only shown at hint level 4 (or in sample mode). Before that the correct pane shows line numbers and variables without source.
+- The correct code is only shown at hint level 4, in sample mode too. Before that the correct pane shows line numbers and variables without source.
 
 The result API does not return the submitted code, so the workspace keeps it in `localStorage` (`mentorlens.sub.<id>`) for the replay panes. On another browser the panes show line numbers only. Revealed hint texts are kept as `mentorlens.hints.<id>`; the level 4 correct code is never stored, and the page offers to fetch it again (level 4 repeats).
 
@@ -63,3 +63,7 @@ node --test
 Uses a fake `fetch` and the real recorded traces. Covers the API client, replay stepping, result states and the sample.
 
 Motion lives in `css/app.css` (tokens and entrances) and `js/motion.js` (reveal on scroll). Everything is turned off under `prefers-reduced-motion: reduce`.
+
+The Server settings box (custom backend URL) only appears, and a saved URL is only used, when the page runs on localhost or 127.0.0.1.
+
+Log out removes every `mentorlens.*` key except the saved server URL. At most 50 submissions are kept in the browser.

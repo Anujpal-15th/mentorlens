@@ -69,6 +69,36 @@ class AuthApiTest {
     }
 
     @Test
+    void tenFailedLoginsBlockThatEmailOnly() throws Exception {
+        call("register", "t1@x.com", "password123").andExpect(status().isOk());
+        call("register", "t2@x.com", "password123").andExpect(status().isOk());
+        for (int i = 0; i < 10; i++) call("login", "t1@x.com", "wrongpass1").andExpect(status().isUnauthorized());
+        call("login", "T1@x.com", "password123").andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.error")
+            .value("Too many failed attempts for this account. Wait 15 minutes and try again."));
+        call("login", "t2@x.com", "password123").andExpect(status().isOk());
+    }
+
+    @Test
+    void successfulLoginClearsTheFailureCount() throws Exception {
+        call("register", "t3@x.com", "password123").andExpect(status().isOk());
+        for (int round = 0; round < 2; round++) {
+            for (int i = 0; i < 9; i++) call("login", "t3@x.com", "wrongpass1").andExpect(status().isUnauthorized());
+            call("login", "t3@x.com", "password123").andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void failedLoginsExpireAfterTheWindow() {
+        long[] now = {0};
+        var throttle = new AuthController.LoginThrottle(() -> now[0]);
+        for (int i = 0; i < 10; i++) org.junit.jupiter.api.Assertions.assertTrue(throttle.tryAttempt("a"));
+        now[0] = AuthController.LoginThrottle.WINDOW_MILLIS - 1;
+        org.junit.jupiter.api.Assertions.assertFalse(throttle.tryAttempt("a"));
+        now[0]++;
+        org.junit.jupiter.api.Assertions.assertTrue(throttle.tryAttempt("a"));
+    }
+
+    @Test
     void badLoginIs401WithSameMessage() throws Exception {
         call("register", "u3@x.com", "password123").andExpect(status().isOk());
         String a = call("login", "u3@x.com", "wrongpass1").andExpect(status().isUnauthorized())

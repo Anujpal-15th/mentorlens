@@ -34,7 +34,7 @@ function clearError(id) {
 
 function friendly(err) {
   if (err.status === 401) return 'That email or password is not right. Please try again.';
-  if (err.status === 429) return 'Too many attempts. Wait a minute, then try again.';
+  if (err.status === 429) return err.message || 'Too many attempts. Wait a minute, then try again.';
   return err.message || 'Something went wrong. Please try again.'; // status 0 already explains itself
 }
 
@@ -83,6 +83,11 @@ $('pw-toggle').addEventListener('click', () => {
   $('pw-toggle').setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
 });
 if (params.get('expired')) show('warn', 'Your session ended. Please log in again.');
+else if (params.get('next')) {
+  $('next-info').append(alertBox('info', 'Log in to submit and track your code. The sample result needs no account.'));
+  $('next-info').hidden = false;
+}
+$('settings').hidden = !['localhost', '127.0.0.1'].includes(location.hostname);
 
 $('api-base').value = readKey(storage, BASE_KEY) || '';
 $('api-base').placeholder = DEFAULT_BASE;

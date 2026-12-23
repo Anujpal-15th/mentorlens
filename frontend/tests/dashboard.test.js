@@ -1,15 +1,30 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApi, TOKEN_KEY } from '../js/api.js';
-import { summarize, scoreSeries, relativeTime, hasPending, SAMPLE_SUBMISSIONS } from '../js/dashboard-model.js';
+import { summarize, scoreSeries, relativeTime, hasPending, resultHref, SAMPLE_SUBMISSIONS } from '../js/dashboard-model.js';
 import { memoryStorage, fakeFetch } from './helpers.js';
 
 const item = (id, status, score, hintLevel = 0) => ({ id, status, score, hintLevel, question: 'q', createdAt: '2026-12-20T10:15:00Z' });
-const list = [item('e', 'QUEUED', null), item('d', 'DONE', 90, 2), item('c', 'FAILED', null, 1), item('b', 'DONE', null), item('a', 'DONE', 71, 4)];
+const list = [item('e', 'QUEUED', null), { ...item('d', 'DONE', 90, 2), passed: true }, item('c', 'FAILED', null, 1), item('b', 'DONE', null), { ...item('a', 'DONE', 71, 4), passed: false }];
 
 test('summarizeCountsAndAverages', () => {
-  assert.deepEqual(summarize(list), { total: 5, solved: 3, avgScore: 81, hintsUsed: 7, byStatus: { done: 3, failed: 1, pending: 1 } });
+  assert.deepEqual(summarize(list), { total: 5, solved: 1, avgScore: 81, hintsUsed: 7, byStatus: { done: 3, failed: 1, pending: 1 } });
   assert.deepEqual(summarize([]), { total: 0, solved: 0, avgScore: null, hintsUsed: 0, byStatus: { done: 0, failed: 0, pending: 0 } });
+});
+
+test('solvedNeedsPassedTrueAndDone', () => {
+  const rows = [true, false, null, undefined].map((passed, i) => ({ ...item(i, 'DONE', 50), passed }));
+  assert.equal(summarize(rows).solved, 1);
+  assert.equal(summarize([{ ...item('f', 'FAILED', null), passed: true }]).solved, 0);
+});
+
+test('onlyTheTwoSumSampleRowOpens', () => {
+  const open = SAMPLE_SUBMISSIONS.filter((s) => resultHref(s, true));
+  assert.equal(open.length, 1);
+  assert.match(open[0].question, /^Two Sum/);
+  assert.equal(open[0].passed, false); // matches the sample result page
+  assert.equal(resultHref(open[0], true), 'result.html?sample=1');
+  assert.equal(resultHref({ id: 'a b' }, false), 'result.html?id=a%20b');
 });
 
 test('scoreSeriesIsScoredDoneOldestFirstAndKeepsTheLatest', () => {
@@ -41,6 +56,9 @@ test('sampleDataIsNewestFirstAndFinished', () => {
   assert.deepEqual(times, [...times].sort((a, b) => b - a));
   assert.equal(SAMPLE_SUBMISSIONS.length, 8);
   assert.equal(hasPending(SAMPLE_SUBMISSIONS), false);
+  for (const s of SAMPLE_SUBMISSIONS) assert.equal(typeof s.passed, s.status === 'DONE' ? 'boolean' : 'object');
+  const { solved, byStatus } = summarize(SAMPLE_SUBMISSIONS);
+  assert.ok(solved > 0 && solved < byStatus.done / 2);
 });
 
 test('listSubmissionsGetsWithToken', async () => {

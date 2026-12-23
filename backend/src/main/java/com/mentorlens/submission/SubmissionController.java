@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 class SubmissionController {
 
     static final int MAX_ACTIVE = 3;
+    static final int MAX_PER_DAY = 100;
 
     record FailingTest(@NotBlank @NoNul @Size(max = 5000) String inputText,
                        @NotBlank @NoNul @Size(max = 5000) String expectedText) {}
@@ -69,6 +72,11 @@ class SubmissionController {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "You already have " + MAX_ACTIVE + " submissions in progress. Wait for one to finish.");
             }
+            if (submissions.countByUser_IdAndCreatedAtGreaterThanEqual(user.getId(),
+                    Instant.now().truncatedTo(ChronoUnit.DAYS)) >= MAX_PER_DAY) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "You have reached today's limit of " + MAX_PER_DAY + " submissions. Try again tomorrow.");
+            }
             return submissions.save(new Submission(user, r.language(), r.question(), r.code(),
                 r.failingTest().inputText(), r.failingTest().expectedText()));
         });
@@ -91,6 +99,7 @@ class SubmissionController {
         row.put("status", s.status);
         row.put("question", preview(s.question));
         row.put("createdAt", s.createdAt);
+        row.put("passed", result.path("passed").isBoolean() ? result.path("passed").asBoolean() : null);
         row.put("score", number(result.path("score")));
         row.put("firstDifferenceLine", number(result.path("firstDifference").path("line")));
         row.put("hintLevel", s.hintLevel == null ? 0 : s.hintLevel);

@@ -55,6 +55,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
     "status": "DONE",
     "question": "Given a sorted array, return the 1-based positions of the two numbers that add up to target.",
     "createdAt": "2026-12-23T10:15:30.123456Z",
+    "passed": false,
     "score": 72,
     "firstDifferenceLine": 9,
     "hintLevel": 1
@@ -63,6 +64,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
 ```
 
 - `question` is the start of the question on one line, at most 140 characters.
+- `passed` is `true` or `false` when `status` is `DONE`, otherwise `null`.
 - `score` and `firstDifferenceLine` come from the result. Each is `null` unless `status` is `DONE` and the result has it.
 - `hintLevel` is the last hint level shown, or `0` when there is none.
 - Code, the correct version and error messages are never included.
@@ -107,9 +109,10 @@ Field rules:
 - `line` is the line number in the submitted code.
 - `correctTrace` is `null` when no tested correct version is available. `firstDifference` is `null` in that case, and also when the runs can't be aligned or no difference was found.
 - Pilot: for students in the explanation-only group, `correctTrace` and `firstDifference` are always `null`, even when a tested correct version exists. Everything else (the student's own trace, `explanation`, `score`, hints, and the level 4 correct code) is unchanged. The page must treat these two as "not shown" and must not infer from them that no checked explanation is available. The group is set by admins and is not exposed by any API.
+- `passed` is `true` when the run ended normally and the output equals the expected output. Numbers may differ by up to 0.00001, also inside lists and objects. Booleans never equal numbers, and strings must match exactly.
 - `result.error` is the error message from the real run of the student's code, such as a crash message, or `null` if there was none. It is separate from the top-level `error`.
 - `explanation` is `null` when the AI is unavailable or its reply is not usable.
-- `noCheckedExplanation` is an extra boolean, present and `true` only when the AI replied but its correct version failed the test. All AI fields are then `null`, and the page should say no checked explanation is available. It is left out otherwise.
+- `noCheckedExplanation` is an extra boolean, present and `true` only when the AI replied but its correct version failed the test, could not be run, or did not keep the student's method name. All AI fields are then `null`, and the page should say no checked explanation is available. It is left out otherwise.
 - The correct version is never included in this response.
 
 ### Get the next hint
@@ -152,7 +155,7 @@ Returns HTTP 404 with `{ "error": "message" }` when the submission does not exis
 | Wrong HTTP method | HTTP 405 with `{ "error": "message" }` |
 | Request body over 256 KB | HTTP 413 with `{ "error": "message" }` |
 | `Content-Type` is not JSON | HTTP 415 with `{ "error": "message" }` |
-| A student already has 3 submissions `QUEUED` or `RUNNING`, or too many requests to `/api/auth/**` from one address | HTTP 429 with `{ "error": "message" }` |
+| A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too) | HTTP 429 with `{ "error": "message" }` |
 | Unexpected server error | HTTP 500 with `{ "error": "message" }` |
 | The runner failed while processing | The check call returns `status` `FAILED` with `error` set. Not an HTTP error. |
 | Only the AI failed | The real result and trace, with `explanation` set to `null` |

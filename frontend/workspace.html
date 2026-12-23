@@ -21,6 +21,7 @@
       </div>
       <div class="row">
         <button class="btn" type="button" id="load-example">Load example</button>
+        <button class="btn" type="button" id="clear-form">Clear</button>
         <a class="btn" href="result.html?sample=1" id="sample-link">Try the sample result</a>
       </div>
     </div>
@@ -36,7 +37,8 @@
         </div>
         <div id="editor-host" class="editor-host" hidden></div>
         <label class="sr-only" for="code-fallback">Your solution code</label>
-        <textarea id="code-fallback" class="editor-fallback" spellcheck="false" maxlength="20000" autocapitalize="off" autocomplete="off"></textarea>
+        <textarea id="code-fallback" class="editor-fallback" spellcheck="false" maxlength="20000" autocapitalize="off" autocomplete="off"
+          placeholder="class Solution:&#10;&#160;&#160;&#160;&#160;def yourMethod(self, ...):&#10;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;..."></textarea>
         <span class="counter editor-counter" id="code-count" hidden></span>
       </section>
 
@@ -44,18 +46,18 @@
         <div class="card-body stack">
           <div class="field">
             <label for="question">Question</label>
-            <textarea class="input" id="question" rows="4" maxlength="5000" required></textarea>
+            <textarea class="input" id="question" rows="4" maxlength="5000" required placeholder="Paste the problem statement, e.g. Given a sorted array, return the positions of two numbers that add up to target."></textarea>
             <span class="counter" id="question-count" hidden></span>
           </div>
           <div class="field">
             <label for="input-text">Failing test input</label>
-            <textarea class="input mono" id="input-text" rows="2" maxlength="5000" required></textarea>
+            <textarea class="input mono" id="input-text" rows="2" maxlength="5000" required placeholder="e.g. numbers = [2,7,11,15], target = 9"></textarea>
             <span class="help">Paste it exactly as the platform shows it, for example <code>numbers = [2,7,11,15], target = 9</code>.</span>
             <span class="counter" id="input-text-count" hidden></span>
           </div>
           <div class="field">
             <label for="expected-text">Expected output</label>
-            <input class="input mono" id="expected-text" maxlength="5000" required>
+            <input class="input mono" id="expected-text" maxlength="5000" required placeholder="e.g. [1,2]">
             <span class="counter" id="expected-text-count" hidden></span>
           </div>
           <div class="ai-notice" role="note">

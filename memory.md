@@ -106,6 +106,27 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
   - On the landing page, the login links become dashboard links when you're signed in.
 - **Built by:** 4 subagents in parallel, each on separate files.
 
+## Company iteration, round 1 (23 Dec, branch `anuj-iteration`)
+- **Process:** reviewers for UX, engineering and security, a planner's spec, 3 engineers in parallel, then a release review and a live check. The spec and results are in `docs/company/round-1.md`.
+- **Backend:**
+  - The list row has `passed`.
+  - The student's real run survives a failed check of the AI's correct version.
+  - Numbers compare with a tolerance of 1e-5.
+  - A global daily AI cap of 300 (`AI_GLOBAL_DAILY_LIMIT`).
+  - 100 submissions per student per day.
+  - A login throttle per email: 10 failures in 15 minutes.
+  - Indexes, and the correct version must keep one of the student's method names.
+- **Frontend:**
+  - "Solved" means passed.
+  - The sample hides the correct code until hint 4.
+  - A "caused it" red band.
+  - A phone toggle for the two runs.
+  - Logout clears local code; at most 50 submissions are kept.
+  - The server URL works only on localhost.
+  - The workspace starts empty, with Clear.
+  - Login and sign-up never send an old token.
+- **Tests:** backend 141, frontend 50.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.
