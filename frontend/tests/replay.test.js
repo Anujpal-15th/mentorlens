@@ -8,6 +8,19 @@ const wrong = trace('two_sum_wrong');
 const correct = trace('two_sum_correct');
 const fd = { step: 8, line: 9, variable: 'left', yours: 1, correct: 0 };
 
+test('differentLineCountsMeetAtTheDifference', () => {
+  const run = (...rows) => rows.map(([line, variables], i) => ({ step: i + 1, line, event: 'line', variables }));
+  const mine = run([1, {}], [2, { a: 1 }], [3, { a: 5 }], [4, { a: 6 }]);
+  const right = run([1, {}], [5, { z: 0 }], [2, { a: 1 }], [3, { a: 2 }], [4, { a: 3 }]);
+  const r = createReplay(mine, right, { step: 3, line: 2, variable: 'a', yours: 5, correct: 2, correctStep: 4 });
+  assert.equal(r.aligned, false);
+  assert.equal(r.total, 4);
+  assert.equal(r.current().correct.step, 1);
+  assert.equal(r.jumpToDifference().correct.variables.a, 2);
+  assert.equal(r.last().correct.step, 5);
+  assert.equal(createReplay(wrong, correct, fd).aligned, true);
+});
+
 test('startsAtStepOne', () => {
   const r = createReplay(wrong, correct, fd);
   assert.equal(r.current().step, 1);

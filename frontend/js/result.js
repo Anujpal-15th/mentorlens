@@ -196,7 +196,9 @@ function renderPane(p, c, fresh) {
   const prev = mine ? c.previousYours : c.previousCorrect;
   const held = mine ? c.yoursHeld : c.correctHeld;
   const other = mine ? c.correct : c.yours;
-  const diffs = S.panes.length > 1 ? differingVariables(step, other) : new Set();
+  const diffs = S.panes.length < 2 ? new Set()
+    : S.replay.aligned ? differingVariables(step, other)
+      : new Set(c.atDifference ? [S.view.firstDifference.variable] : []);
   const line = step ? Number(step.line) : null;
 
   p.items.forEach((li, i) => li.classList.toggle('is-current', i + 1 === line));
@@ -375,7 +377,8 @@ function renderReplay() {
     notes.append(el('div', { class: 'callout', id: 'callout', role: 'note' }, icon('target'),
       el('div', {}, el('strong', {}, differenceCallout(fd)),
         el('div', { style: { marginTop: '4px', fontSize: '0.85rem', color: '#991b1b' } },
-          'Both runs are aligned step by step. Up to this step they match; from here they part.'))));
+          S.replay.aligned ? 'Both runs are aligned step by step. Up to this step they match; from here they part.'
+            : 'The two versions have different lines, so the correct run is lined up with yours at this step.'))));
   } else {
     notes.append(el('div', { style: { margin: '14px 16px 0' } }, alertBox('info', S.view.compare.reason)));
   }

@@ -2,6 +2,7 @@ package com.mentorlens.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -84,7 +85,7 @@ class TestApiTest {
     void returnsATestTheCodeReallyFailsWithTheOutputOfARealRun() throws Exception {
         assertThat(ask("", 200)).isEqualTo(M.readTree(
                 "{\"question\":\"Double it.\",\"inputText\":\"a = 2\",\"expectedText\":\"4\",\"fails\":true}"));
-        verify(providers).complete(eq(new AiKey(AiProvider.OPENAI, "m1", "own-key-1234567")), contains("MINE"));
+        verify(providers).complete(argThat(k -> k.provider() == AiProvider.OPENAI && k.model().equals("m1") && k.apiKey().equals("own-key-1234567")), contains("MINE"));
     }
 
     @Test

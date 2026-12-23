@@ -28,7 +28,7 @@ function showSaved(ai) {
   $('saved-key').replaceChildren(el('div', { class: 'saved-facts fade-in' }, ...(k ? [
     el('dl', {}, item('Provider', k.provider), item('Model (automatic)', k.model, 'mono'), item('Key ends in', k.last4, 'mono')),
     k.readable ? pill('good', 'Readable') : pill('warn', 'Save the key again'),
-  ] : [el('p', {}, 'No key saved. The server’s Google Gemini key is used.')])));
+  ] : [el('p', {}, 'No key saved. Add one for AI explanations and hints. Without it they only work if this server has its own Google Gemini key.')])));
   $('test-btn').hidden = $('remove-btn').hidden = !saved;
 }
 

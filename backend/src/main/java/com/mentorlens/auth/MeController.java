@@ -129,7 +129,7 @@ class MeController {
         // counted last, so only calls that reach a provider use up the shared limit
         if (!allTests.allow("all")) throw tooManyTests();
         try {
-            String reply = providers.complete(new AiKey(u.aiProvider, u.aiModel, key),
+            String reply = providers.complete(new AiKey(u.aiProvider, u.aiModel, key, u.id),
                     "Reply with this JSON only: {\"ok\": true}");
             return reply.isBlank() ? failed("The provider sent an empty reply") : Map.of("ok", true);
         } catch (RestClientResponseException e) {

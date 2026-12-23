@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { safeNext } from '../js/ui.js';
 
@@ -29,4 +29,15 @@ test('pageTransitionsAreOffForReducedMotionAndNoNavLinkIsHidden', () => {
   const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
   assert.match(css, /prefers-reduced-motion: no-preference\) \{\s*@view-transition \{ navigation: auto; \}/);
   assert.doesNotMatch(css, /\.nav a[^{]*\{[^}]*display: none/);
+});
+
+test('everyPageHasAPolicyThatBlocksInlineScripts', () => {
+  const root = new URL('../', import.meta.url);
+  for (const page of readdirSync(root).filter((f) => f.endsWith('.html'))) {
+    const html = readFileSync(new URL(page, root), 'utf8');
+    const policy = html.match(/Content-Security-Policy" content="([^"]+)"/)?.[1] || '';
+    assert.match(policy, /script-src 'self'/, page);
+    assert.doesNotMatch(policy.match(/script-src[^;]*/)[0], /unsafe/, page);
+    assert.doesNotMatch(html, /<script(?![^>]*src=)|\son\w+=/, page);
+  }
 });

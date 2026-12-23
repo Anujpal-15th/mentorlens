@@ -206,7 +206,10 @@ def _convert(value, annotation, make_list, make_tree):
             return [build(v or []) for v in value]
         if value is None or isinstance(value, list):
             return build(value or [])
-        raise Unsupported("A linked list or tree must be given as a list, for example [1,2,3].")
+        raise Unsupported("A linked list or tree must be given as a list, for example [1,2,3]. "
+                          "Questions that pass a single node, such as p = 5, are not supported yet.")
+    if re.search(r"\bNode\b", annotation):
+        raise Unsupported("Questions that use the class Node, such as graphs, are not supported yet.")
     return value
 
 
@@ -225,7 +228,7 @@ def clean(text):
     return re.sub(r" at 0x[0-9A-Fa-f]+", "", text)
 
 
-def _scalar(v):
+def _scalar(v, shorten=True):
     if v is None or isinstance(v, bool):
         return v
     if isinstance(v, int):
@@ -233,7 +236,7 @@ def _scalar(v):
     if isinstance(v, float):
         return float(v) if math.isfinite(v) else str(float(v))
     if isinstance(v, str):
-        return v if len(v) <= MAX_TEXT else v[:MAX_TEXT] + f"… ({len(v)} characters)"
+        return v if len(v) <= MAX_TEXT or not shorten else v[:MAX_TEXT] + f"… ({len(v)} characters)"
     raise TypeError
 
 
@@ -244,7 +247,7 @@ def _key(k):
 def to_plain(v, output=False, depth=0, seen=()):
     """A JSON copy of v. Steps draw nodes as {val, next}; output turns them back into LeetCode's lists."""
     try:
-        return _scalar(v)
+        return _scalar(v, shorten=not output)
     except TypeError:
         pass
     if id(v) in seen:
@@ -282,7 +285,9 @@ def to_plain(v, output=False, depth=0, seen=()):
 
 def _list_out(node):
     out, seen = [], set()
-    while node is not None and id(node) not in seen and len(out) < 100_000:
+    while node is not None:
+        if id(node) in seen:
+            raise ValueError("the returned linked list loops back to an earlier node, so it never ends")
         seen.add(id(node))
         out.append(to_plain(node.val, True))
         node = node.next
@@ -302,12 +307,13 @@ def _list_step(node):
 
 
 def _tree_out(root):
-    out, row, seen = [], [root], set()
+    out, row = [], [root]
     for n in row:
+        if len(out) > 100_000:  # one node may be shared by two branches, so only the size shows a loop
+            raise ValueError("the returned tree is too large, or a node is its own descendant")
         if n is None:
             out.append(None)
-        elif id(n) not in seen:
-            seen.add(id(n))
+        else:
             out.append(to_plain(n.val, True))
             row += [n.left, n.right]
     while out and out[-1] is None:
@@ -394,11 +400,44 @@ def guarded_builtins(stdout):
 
 # ---------------------------------------------------------------- the run
 
+# Names that lead from a solution to the code around it. Whoever builds them from pieces still gets through:
+# see the note at the top of this file.
+INTERNALS = {"f_back", "f_globals", "f_builtins", "f_locals", "tb_frame", "gi_frame", "cr_frame", "ag_frame",
+             "__globals__", "__builtins__", "__closure__", "__code__", "__subclasses__", "__loader__", "__spec__"}
+
+
+def refuse_internals(tree):
+    for n in ast.walk(tree):
+        name = n.attr if isinstance(n, ast.Attribute) else n.value if isinstance(n, ast.Constant) else None
+        if isinstance(name, str) and name in INTERNALS:
+            raise Unsupported(f"Code that uses Python's internals ({name}) cannot be run here.")
+
+
+def lock_down():
+    """For good: refuses files, the network and programs, and takes the system calls away."""
+    def audit(event, _args, blocked=BLOCKED):
+        if event.startswith(blocked):
+            raise PermissionError("Files, the network and other programs are not available here.")
+
+    def refused(*_args, **_kwargs):
+        raise PermissionError("Files, the network and other programs are not available here.")
+    # Allowed modules such as random hold a reference to os, and os.write could fake the reply.
+    for module in (os, sys.modules[os.name]):
+        for name, value in list(vars(module).items()):
+            if isinstance(value, types.BuiltinFunctionType) and name != "fspath":
+                setattr(module, name, refused)
+    sys.addaudithook(audit)
+
+
+_write, _exit = os.write, os._exit
+
+
 class Run:
     def __init__(self, reply_to):
         self.reply_to = reply_to
         self.steps = []
         self.size = 0
+        self.full = False  # no more steps are kept, but the solution still runs to its answer
         self.stdout = Stdout()
         self.lock = threading.Lock()
         self.done = False
@@ -414,11 +453,11 @@ class Run:
                      "error": clean(error) if error else None, "steps": list(self.steps)}
             data = json.dumps(reply, allow_nan=False, separators=(",", ":")).encode()
             if len(data) > MAX_REPLY_BYTES + 1_000_000:
-                reply.update(outcome="TRUNCATED", output=None, error="The output is too large to show.", steps=[])
+                reply.update(outcome="EXCEPTION", output=None, error="The output is too large to show.", steps=[])
                 data = json.dumps(reply).encode()
             while data:
-                data = data[os.write(self.reply_to, data):]
-        os._exit(0)
+                data = data[_write(self.reply_to, data):]
+        _exit(0)
 
     def trace(self, frame, event, _arg):
         code = frame.f_code
@@ -432,7 +471,9 @@ class Run:
         if time.monotonic() > self.deadline:
             self.finish("TIMED_OUT")
         if len(self.steps) >= MAX_STEPS or self.size > MAX_REPLY_BYTES:
-            self.finish("TRUNCATED")
+            self.full = True
+            sys.settrace(None)  # full speed from here; the timer still stops an endless loop
+            return
         variables = {}
         for name, value in list(frame.f_locals.items()):
             if name in ("self", "cls") or name.startswith("__") or callable(value) or isinstance(value, types.ModuleType):
@@ -501,6 +542,7 @@ def execute(run, code, input_text):
         tree = ast.parse(code, FILE)
         name, params, required, node = choose(find_methods(tree), input_text)
         args = parse_args(input_text, params, required)
+        refuse_internals(tree)
         program = compile(tree, FILE, "exec", dont_inherit=True)
     except Unsupported as e:
         run.finish("UNSUPPORTED", error=str(e))
@@ -520,12 +562,7 @@ def execute(run, code, input_text):
     sys.stdout = sys.stderr = run.stdout
     sys.setrecursionlimit(1500)
     limit_memory()
-    armed = [True]
-
-    def audit(event, _args):
-        if armed[0] and event.startswith(BLOCKED):
-            raise PermissionError("Files, the network and other programs are not available here.")
-    sys.addaudithook(audit)
+    lock_down()
 
     run.deadline = time.monotonic() + TIMEOUT_S
     # For time spent where no line is recorded, such as sum(range(10**12)).
@@ -537,13 +574,18 @@ def execute(run, code, input_text):
         values = {p: _convert(v, hints.get(p, ""), lambda x: build_list(x, space["ListNode"]),
                               lambda x: build_tree(x, space["TreeNode"])) for p, v in args.items()}
         method = getattr(space["Solution"](), name) if "Solution" in space else space[name]
+        first = next(iter(values.values()), None)
+        before = to_plain(first, output=True)
         sys.settrace(run.trace)
         try:
             result = method(**values)
         finally:
             sys.settrace(None)
-        if result is None and returns in ("", "None") and values:
-            result = next(iter(values.values()))    # the question changes its first argument in place
+        # Some questions change their first argument in place. Without `-> None` to say so, an unchanged
+        # argument means a forgotten return.
+        if result is None and values and (returns.startswith("None")
+                                          or not returns and to_plain(first, output=True) != before):
+            result = first
         if result is None and re.search("ListNode|TreeNode", returns):
             output = []
         else:
@@ -553,7 +595,7 @@ def execute(run, code, input_text):
     except BaseException as e:  # SystemExit and KeyboardInterrupt too
         sys.settrace(None)
         run.finish("EXCEPTION", error=describe(e))
-    run.finish("NORMAL", output=output)
+    run.finish("TRUNCATED" if run.full else "NORMAL", output=output)
 
 
 def main():

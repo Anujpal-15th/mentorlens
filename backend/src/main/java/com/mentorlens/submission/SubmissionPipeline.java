@@ -116,7 +116,7 @@ public class SubmissionPipeline {
         if (owner != null && owner.getAiKeyCipher() != null) {
             try {
                 own = new AiKey(owner.getAiProvider(), owner.getAiModel(),
-                        crypto.decrypt(owner.getAiKeyCipher(), owner.getId()));
+                        crypto.decrypt(owner.getAiKeyCipher(), owner.getId()), owner.getId());
             } catch (RuntimeException e) {
                 log.warn("A saved AI key cannot be read; skipping the AI");
                 return "UNREADABLE"; // never fall back to the server's key
@@ -223,8 +223,7 @@ public class SubmissionPipeline {
     }
 
     private static boolean isCorrect(RunResult run, JsonNode expected) {
-        return "NORMAL".equals(run.outcome()) && run.output() != null
-                && RunComparer.sameValue(expected, run.output());
+        return run.answered() && RunComparer.sameValue(expected, run.output());
     }
 
     /** All AI fields start null, which is the whole result when no checked reply is available. */
@@ -245,7 +244,8 @@ public class SubmissionPipeline {
 
     private void addFeedback(ObjectNode r, AiFeedback fb, RunResult run, RunResult correct) {
         r.set("correctTrace", MAPPER.valueToTree(correct.steps()));
-        r.set("firstDifference", MAPPER.valueToTree(comparer.compare(run.steps(), correct.steps()).orElse(null)));
+        r.set("firstDifference", MAPPER.valueToTree(comparer.compare(run.steps(), correct.steps(),
+                run.truncated(), correct.truncated()).orElse(null)));
         r.set("explanation", MAPPER.valueToTree(fb.explanation()));
         r.put("mistakeType", fb.mistakeType());
         r.set("complexity", MAPPER.valueToTree(fb.complexity()));

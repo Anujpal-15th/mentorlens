@@ -194,7 +194,11 @@ function show(kind, text, title) {
 
 // Asks the AI for whatever is missing and shows it. Resolves to whether the code fails the test.
 async function fillWithAi(payload) {
+  const before = JSON.stringify(values());
   const found = await api.findTest(payload.code, payload.question, payload.failingTest.inputText);
+  if (JSON.stringify(values()) !== before) {
+    throw new Error('You changed the form while AI was working, so nothing was filled in. Press the button again.');
+  }
   const next = withAiTest(payload, found);
   $('question').value = next.question;
   $('input-text').value = next.failingTest.inputText;

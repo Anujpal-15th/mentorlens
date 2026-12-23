@@ -161,7 +161,9 @@ class MeApiTest {
 
         var used = ArgumentCaptor.forClass(AiKey.class);
         verify(providers).complete(used.capture(), any());
-        assertThat(used.getValue()).isEqualTo(new AiKey(AiProvider.OPENAI, "m1", KEY));
+        AiKey k = used.getValue();
+        assertThat(new AiKey(k.provider(), k.model(), k.apiKey())).isEqualTo(new AiKey(AiProvider.OPENAI, "m1", KEY));
+        assertThat(k.owner()).isNotNull();
         assertThat(used.getValue().toString()).doesNotContain(KEY);
     }
 

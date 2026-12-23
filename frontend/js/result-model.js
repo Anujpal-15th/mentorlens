@@ -72,7 +72,7 @@ const OUTCOMES = {
   NORMAL: { label: 'Finished normally', tone: 'neutral', message: null },
   EXCEPTION: { label: 'Crashed', tone: 'bad', message: null },
   TIMED_OUT: { label: 'Timed out', tone: 'bad', message: 'Your code ran past the time limit. That usually means a loop that never ends. The replay shows the steps recorded before it stopped.' },
-  TRUNCATED: { label: 'Trace cut short', tone: 'warn', message: 'Your run took more steps than can be recorded, so the replay shows only the first part.' },
+  TRUNCATED: { label: 'Long run', tone: 'neutral', message: 'Your code ran to the end. It took more steps than can be recorded, so the replay shows only the first part.' },
   UNSUPPORTED: { label: 'Not supported yet', tone: 'warn', message: 'This question type is not supported yet, so there is no step-by-step replay. MentorLens currently handles single-method Python solutions on lists, strings and dictionaries.' },
 };
 

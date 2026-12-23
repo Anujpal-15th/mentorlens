@@ -66,7 +66,7 @@ class OwnKeyPipelineTest {
     private List<AiKey> keysUsed() {
         var keys = ArgumentCaptor.forClass(AiKey.class);
         verify(providers, org.mockito.Mockito.atLeast(0)).complete(keys.capture(), any());
-        return keys.getAllValues().stream().distinct().toList();
+        return keys.getAllValues().stream().map(k -> new AiKey(k.provider(), k.model(), k.apiKey())).distinct().toList();
     }
 
     @Test

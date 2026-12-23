@@ -1,11 +1,13 @@
 // Synced stepping over two recorded runs. No DOM.
-// Runs are aligned by step index, the same way the backend's RunComparer aligns them.
+// Runs are paired by step number while they run the same lines. From the first step where the lines differ, the
+// correct run is shifted so that both show the difference the backend found (firstDifference.correctStep).
 import { formatValue, sameValue } from './format.js';
 
 export function createReplay(yours, correct, firstDifference) {
   const mine = Array.isArray(yours) ? yours : [];
   const theirs = Array.isArray(correct) ? correct : null;
-  const total = Math.max(mine.length, theirs ? theirs.length : 0);
+  const shift = theirs && firstDifference?.correctStep ? firstDifference.correctStep - firstDifference.step : 0;
+  const total = Math.max(mine.length, theirs ? theirs.length - shift : 0);
   let index = 0;
 
   let differenceIndex = -1;
@@ -13,6 +15,12 @@ export function createReplay(yours, correct, firstDifference) {
     const found = mine.findIndex((s) => s.step === firstDifference.step);
     differenceIndex = found >= 0 ? found : Math.min(Math.max(firstDifference.step - 1, 0), total - 1);
   }
+
+  let split = 0;
+  while (theirs && split < Math.min(mine.length, theirs.length) && Number(mine[split].line) === Number(theirs[split].line)) split++;
+  const theirIndex = (i) => (i < split ? i : Math.max(split, i + shift));
+  // Same lines up to the difference: only then does comparing the two panes step by step mean anything.
+  const aligned = split >= differenceIndex;
 
   const at = (run, i) => (run && run.length ? run[Math.min(i, run.length - 1)] : null);
 
@@ -22,11 +30,11 @@ export function createReplay(yours, correct, firstDifference) {
       step: index + 1,
       total,
       yours: at(mine, index),
-      correct: theirs ? at(theirs, index) : null,
+      correct: theirs ? at(theirs, theirIndex(index)) : null,
       previousYours: index > 0 ? at(mine, index - 1) : null,
-      previousCorrect: theirs && index > 0 ? at(theirs, index - 1) : null,
+      previousCorrect: theirs && index > 0 ? at(theirs, theirIndex(index - 1)) : null,
       yoursHeld: index >= mine.length,
-      correctHeld: theirs ? index >= theirs.length : false,
+      correctHeld: theirs ? theirIndex(index) >= theirs.length : false,
       atDifference: index === differenceIndex,
       isFirst: index === 0,
       isLast: index >= total - 1,
@@ -40,6 +48,7 @@ export function createReplay(yours, correct, firstDifference) {
 
   return {
     total,
+    aligned,
     differenceIndex,
     current,
     goTo,

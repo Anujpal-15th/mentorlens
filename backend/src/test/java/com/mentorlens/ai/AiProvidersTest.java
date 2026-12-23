@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import com.mentorlens.auth.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -21,8 +22,9 @@ class AiProvidersTest {
     private static final String CHAT = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}";
 
     private final RestClient.Builder builder = RestClient.builder();
+    private final UserRepository users = org.mockito.Mockito.mock(UserRepository.class);
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final AiProviders providers = new AiProviders(builder.build());
+    private final AiProviders providers = new AiProviders(builder.build(), users);
 
     private String ask(AiProvider p, String model) {
         return providers.complete(new AiKey(p, model, "secret-key"), "the prompt");
@@ -38,6 +40,15 @@ class AiProvidersTest {
                 .andExpect(content().json(
                         "{\"model\":\"m1\",\"messages\":[{\"role\":\"user\",\"content\":\"the prompt\"}]}"))
                 .andRespond(withSuccess(CHAT, MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    void aModelPickedOnFirstUseIsSavedForItsOwner() {
+        var owner = java.util.UUID.randomUUID();
+        replies("https://openrouter.ai/api/v1/key", "{}");
+        replies("https://openrouter.ai/api/v1/chat/completions", CHAT);
+        assertThat(providers.complete(new AiKey(AiProvider.OPENROUTER, null, "secret-key", owner), "the prompt")).isEqualTo("hi");
+        org.mockito.Mockito.verify(users).saveAiModel(owner, AiProvider.OPENROUTER, "openrouter/auto");
     }
 
     @Test
