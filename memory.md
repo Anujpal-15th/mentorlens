@@ -187,7 +187,8 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **Modes:** Docker is the default. `RUNNER_MODE=local` runs without Docker, only for your own code on your own computer, because it is not a real sandbox. Without either, `/run` answers 503.
 - **Checked:** it reproduces the recorded Two Sum traces exactly. Five real submissions went through the whole app: a wrong and a fixed Two Sum, a linked list, a crash and an endless loop.
 - **Not yet:** design questions with several calls, and `input()`.
-- **Tests:** runner 73, plus one Docker test.
+- **Input it accepts:** also plain functions, `:type` comments instead of hints, curly quotes and a pasted `Output:` line.
+- **Tests:** runner 78, plus one Docker test.
 
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.

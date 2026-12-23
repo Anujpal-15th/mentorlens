@@ -49,6 +49,8 @@ def test_unsupported_shapes(code):
     ("Input: numbers = [2, 7],\ntarget = -1", {"numbers": [2, 7], "target": -1}),
     ('numbers = ["a,b", "c]"], target = null', {"numbers": ["a,b", "c]"], "target": None}),
     ("numbers = [True, 'x'], target = 1.5", {"numbers": [True, "x"], "target": 1.5}),
+    ("Input: numbers = [1], target = 2\nOutput: [0]\nExplanation: x, y", {"numbers": [1], "target": 2}),
+    ("numbers = [\u201ca\u201d], target = \u2018b\u2019", {"numbers": ["a"], "target": "b"}),
     ("nums = [1], k = 2", {"numbers": [1], "target": 2}),       # renamed parameters go by order
 ])
 def test_parse_args(text, expected):
@@ -102,6 +104,23 @@ def test_linked_list_and_tree():
     code = ("class Solution:\n    def flip(self, root: Optional[TreeNode]) -> Optional[TreeNode]:\n        if root:\n"
             "            root.left, root.right = self.flip(root.right), self.flip(root.left)\n        return root")
     assert sandbox.run(code, "root = [4,2,7,1,null,6,9]")["output"] == [4, 7, 2, 9, 6, None, 1]
+
+
+REVERSE = """        prev = None
+        while head:
+            head.next, prev, head = prev, head, head.next
+        return prev"""
+
+
+@pytest.mark.parametrize("comment", ['""":type head: Optional[ListNode]\n        :rtype: Optional[ListNode]"""', "pass"])
+def test_linked_list_without_type_hints(comment):
+    r = sandbox.run(f"class Solution(object):\n    def rev(self, head):\n        {comment}\n{REVERSE}", "head = [1,2,3]")
+    assert (r["outcome"], r["output"]) == ("NORMAL", [3, 2, 1])
+
+
+def test_plain_function_without_a_class():
+    r = sandbox.run("def add(a, b):\n    return a + b\n", "a = 1, b = 2")
+    assert r["output"] == 3 and r["steps"][0]["function"] == "add"
 
 
 def test_values_are_plain_json():
