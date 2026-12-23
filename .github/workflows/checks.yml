@@ -50,6 +50,10 @@ jobs:
             exit 0
           fi
           exit "$code"
+      - name: Test the Docker sandbox
+        run: |
+          docker build -t mentorlens-runner .
+          python -m pytest --strict-markers -m docker
 
   frontend-tests:
     name: frontend-tests

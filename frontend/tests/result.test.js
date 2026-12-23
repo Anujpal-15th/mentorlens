@@ -263,3 +263,8 @@ test('changedVariablesCarryTheirOldValue', () => {
   assert.ok(varRows(null, step).every((v) => !v.changed));
   assert.deepEqual(varRows(null, null), []);
 });
+
+test('aStoppedRunHasNoOutputRatherThanNull', () => {
+  assert.equal(resultView({ ...baseResult, outcome: 'TRUNCATED', actualOutput: null }).yourOutput, 'No output');
+  assert.notEqual(resultView({ ...baseResult, outcome: 'NORMAL', actualOutput: null }).yourOutput, 'No output');
+});

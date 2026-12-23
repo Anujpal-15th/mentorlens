@@ -50,7 +50,7 @@ It runs on port 8080. Check it with `http://localhost:8080/api/health`, which an
 
 **4. Start the web app** from the repository root: `python frontend/serve.py`, then open `http://localhost:5173`. Use `localhost`, not `127.0.0.1`: the backend's CORS setting allows only the exact origin.
 
-Submissions end as `FAILED` until the runner service has its `POST /run` endpoint.
+Submissions need the runner service on port 8000 (see `runner/README.md`). Without it they end as `FAILED`.
 
 `./mvnw test` (Windows: `.\mvnw.cmd test`) needs no database (it uses H2) and ignores `.env`.
 

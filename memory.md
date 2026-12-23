@@ -180,7 +180,14 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
   - The runner client names the wrong field in its log. The reply limits are in `docs/api-contract.md`, for Aryan.
 - **Design:** Anuj found the look poor on 23 Dec and chose "clean and professional" (like Stripe, Notion or Apple). He rejected an exam-paper, a railway and a signals theme. The whole site is rebuilt in that style on branch `anuj-clean-design`. The rules are in `docs/company/redesign.md`.
 - **Tests:** backend 219, frontend 79.
-- **Why submissions fail:** nothing serves `POST /run`. Aryan's service on port 8000 has only `/health` and `/analyze`, so the backend gets 404 and reports "code runner unavailable".
+
+## Code runner (23 Dec, branch `anuj-code-runner`)
+- **Why Claude built it:** it was Aryan's task (Tasks 2-4), but every submission failed without it, and Anuj asked for it on 23 Dec. Aryan needs to know, and can review it and take it over.
+- **Files:** `runner/harness.py` (reads the test, runs the code, records steps), `runner/sandbox.py` (one new process or container per run), `POST /run` in `runner/app.py`, `runner/Dockerfile`, `runner/test_run.py`.
+- **Modes:** Docker is the default. `RUNNER_MODE=local` runs without Docker, only for your own code on your own computer, because it is not a real sandbox. Without either, `/run` answers 503.
+- **Checked:** it reproduces the recorded Two Sum traces exactly. Five real submissions went through the whole app: a wrong and a fixed Two Sum, a linked list, a crash and an endless loop.
+- **Not yet:** design questions with several calls, and `input()`.
+- **Tests:** runner 73, plus one Docker test.
 
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
@@ -188,7 +195,6 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - No limit on Pylint runs at the same moment.
 
 ## Not built
-- Runner (Tasks 2-4): no `POST /run` yet. Only the Pylint analysis exists.
 - Samples (Task 13): only `two_sum_sorted_wrong_pointer` exists.
 - Dashboard (Task 15): built on 23 Dec as `GET /api/submissions` plus `dashboard.html`. There is no separate `/progress` endpoint, because the page works out its stats from the list.
 
@@ -199,11 +205,11 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 4. Dr. Shukla's approval of the new scope. The synopsis still describes the old design, and its PDF has only the cover page.
 
 ## Known limits
-- Never run end to end with a real runner or real Gemini.
+- Never run with a real AI key. Runs end to end with the real runner.
 - Team chat is the WhatsApp group "Circle". Claude drafts messages, and Anuj approves each before it's sent.
 - Failed AI calls count toward the daily limit of 20, which can overshoot by 3.
 - Numbers within 1e-5 count as equal, so `1` equals `1.0`. Questions with several valid answers can be wrongly marked as failing.
-- Docker sandbox tests don't run in automatic checks.
+- The Docker sandbox is tested only in the automatic checks on GitHub; Docker isn't installed on Anuj's laptop.
 - Assign pilot groups before students start, because unassigned students see the comparison.
 
 ## Check in Aryan's pull requests

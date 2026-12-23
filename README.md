@@ -4,7 +4,7 @@
 
 MentorLens helps students who are stuck on LeetCode or HackerRank-style coding questions. Paste your question, your code and the failing test. MentorLens really runs the code, shows it step by step next to a correct version, and stops at the first step where the two differ.
 
-> **Status: backend and web app built; runner pending.** The Spring Boot backend is in `backend/` and the web app is in `frontend/`. The runner does not yet have the `POST /run` endpoint that executes code, so submissions fail for now. This README describes what we are building, not only what works today. See the [roadmap](#roadmap).
+> **Status: backend, web app and code runner built.** The Spring Boot backend is in `backend/`, the web app in `frontend/` and the Python code runner in `runner/`. A real submission runs from start to finish. AI explanations need an API key, on the server or in Settings.
 
 ## The problem
 
@@ -113,7 +113,7 @@ ai-code-review-platform/
 
 ## Getting started
 
-The backend and the web app run today; submissions fail until the runner's `POST /run` exists.
+Start PostgreSQL, the runner, the backend and the web app. The runner uses Docker by default; for a demo without Docker, set `RUNNER_MODE=local` (your own code only, see `runner/README.md`).
 
 1. Set up the database and `backend/.env` as described in the [backend README](backend/README.md).
 2. Start the backend from `backend/`: `.\mvnw.cmd spring-boot:run` on Windows, `./mvnw spring-boot:run` elsewhere.

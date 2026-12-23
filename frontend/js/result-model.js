@@ -128,7 +128,8 @@ export function resultView(r) {
     verdict: passed
       ? { tone: 'good', title: 'Your code passed this test' }
       : { tone: 'bad', title: 'Your code failed this test' },
-    yourOutput: formatValue(r.actualOutput),
+    // a run that crashed or was stopped returned nothing, which is not the value None
+    yourOutput: r.outcome !== 'NORMAL' && r.actualOutput == null ? 'No output' : formatValue(r.actualOutput),
     expectedOutput: formatValue(r.expectedOutput),
     outcome,
     checkTestNote: passed ? 'Your output matches the expected output. Check that you pasted the failing test exactly as the platform shows it.' : null,
