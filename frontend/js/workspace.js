@@ -79,6 +79,19 @@ export function missingFields({ code, question, failingTest }) {
   ].filter(Boolean);
 }
 
+// Puts the AI's question and test into the fields the student left empty. An expected output without its input
+// belongs to no known test, so a new input always brings its own output.
+export function withAiTest(payload, found) {
+  const { inputText, expectedText } = payload.failingTest;
+  return {
+    ...payload,
+    question: payload.question || found.question,
+    failingTest: inputText
+      ? { inputText, expectedText: expectedText || found.expectedText }
+      : { inputText: found.inputText, expectedText: found.expectedText },
+  };
+}
+
 // The three things a student gives, each done when none of its fields is missing.
 export function steps(payload) {
   const missing = new Set(missingFields(payload).map(([id]) => id));
@@ -179,19 +192,60 @@ function show(kind, text, title) {
   $('submit-message').replaceChildren(alertBox(kind, text, title));
 }
 
+// Asks the AI for whatever is missing and shows it. Resolves to whether the code fails the test.
+async function fillWithAi(payload) {
+  const found = await api.findTest(payload.code, payload.question, payload.failingTest.inputText);
+  const next = withAiTest(payload, found);
+  $('question').value = next.question;
+  $('input-text').value = next.failingTest.inputText;
+  $('expected-text').value = next.failingTest.expectedText;
+  clearInvalid();
+  updateCounts();
+  saveDraft();
+  return found.fails;
+}
+
+const PASSES = 'Your code gave the right answer on every test the AI tried. Add the test it fails, then press Analyse.';
+
+async function onAiFill() {
+  if (busy) return;
+  const payload = readPayload();
+  if (!payload.code.trim()) {
+    show('error', 'Paste your code first.');
+    return editor ? editor.focus() : $('code-fallback').focus();
+  }
+  if (!missingFields(payload).length) {
+    if (!confirm('Replace this test with a new one from AI? Your question stays.')) return;
+    payload.failingTest = { inputText: '', expectedText: '' };
+  }
+  const btn = $('ai-fill');
+  busy = true;
+  btn.setAttribute('aria-disabled', 'true');
+  btn.replaceChildren(spinner(), 'Finding a test…');
+  show('info', 'AI is reading your code and trying tests on it. This can take up to a minute.');
+  try {
+    const fails = await fillWithAi(payload);
+    if (fails) show('good', 'Your code fails this test. Check the question, change anything you like, then press Analyse.');
+    else show('info', PASSES);
+  } catch (err) {
+    show('error', err.message || 'Something went wrong. Please try again.');
+  } finally {
+    btn.removeAttribute('aria-disabled');
+    btn.textContent = 'Fill in with AI';
+    resetButton();
+  }
+}
+
 async function onSubmit(e) {
   e.preventDefault();
   if (busy) return;
-  const payload = readPayload();
+  let payload = readPayload();
   $('submit-message').replaceChildren();
   clearInvalid();
-  const missing = missingFields(payload);
-  if (missing.length) {
-    show('error', `Please add ${missing.map(([, name]) => name).join(', ')}.`);
-    const nodes = missing.map(([id]) => (id === 'code' ? codeField() : $(id)));
-    for (const node of nodes) node?.setAttribute('aria-invalid', 'true');
-    if (missing[0][0] === 'code' && editor) editor.focus();
-    else nodes[0].focus();
+  if (!payload.code.trim()) {
+    show('error', 'Please add your code.');
+    codeField()?.setAttribute('aria-invalid', 'true');
+    (editor || $('code-fallback')).focus();
     return;
   }
   if (payload.code.length > CODE_MAX) return show('error', `Your code is over the ${CODE_MAX.toLocaleString()} character limit.`);
@@ -199,9 +253,21 @@ async function onSubmit(e) {
   const btn = $('submit-btn');
   busy = true;
   btn.disabled = true;
-  btn.replaceChildren(spinner(), 'Analysing…');
   saveDraft();
   try {
+    if (missingFields(payload).length) {
+      btn.replaceChildren(spinner(), 'Finding a test…');
+      show('info', 'AI is working out the question and trying tests on your code. This can take up to a minute.');
+      const ownTest = steps(payload).test; // the student's own test is used whatever the AI thinks of it
+      const fails = await fillWithAi(payload);
+      if (!fails && !ownTest) {
+        show('info', PASSES);
+        return resetButton();
+      }
+      payload = readPayload();
+      $('submit-message').replaceChildren();
+    }
+    btn.replaceChildren(spinner(), 'Analysing…');
     const reply = await api.submit(payload);
     const id = reply && (typeof reply.id === 'string' || typeof reply.id === 'number') ? String(reply.id) : '';
     if (!id) throw new Error('The server accepted the submission but did not return its id. Please try again.');
@@ -210,7 +276,7 @@ async function onSubmit(e) {
     dirty = false;
     location.assign(`result.html?id=${encodeURIComponent(id)}`);
   } catch (err) {
-    if (err.status === 429) show('warn', err.message, 'Submission limit reached.');
+    if (err.status === 429) show('warn', err.message, 'Limit reached.');
     else if (err.status === 400) show('error', err.message, 'Please check your submission.');
     else show('error', err.message || 'Something went wrong. Please try again.');
     resetButton();
@@ -237,6 +303,7 @@ if (typeof document !== 'undefined' && requireAuth()) { // the guard lets node t
     changed();
   });
   $('load-example').addEventListener('click', loadExample);
+  $('ai-fill').addEventListener('click', onAiFill);
   $('clear-form').addEventListener('click', clearForm);
   // Capture phase, so Monaco does not take Ctrl+Enter for "insert line below".
   document.addEventListener('keydown', (e) => {

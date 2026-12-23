@@ -193,6 +193,26 @@ or
 
 HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a minute per student and 30 a minute across all students, then HTTP 429 with `{ "error": "message" }`.
 
+### Find a failing test
+
+`POST /api/tests` (login needed)
+
+```json
+{ "code": "class Solution: ...", "question": "", "inputText": "" }
+```
+
+`question` and `inputText` are optional: what the student already wrote. The AI works out the question, suggests up to 6 inputs and writes a solution. The server runs that solution to get each expected output, runs the student's code, and returns the first test it fails.
+
+```json
+{ "question": "Given a sorted array ...", "inputText": "numbers = [2,7,11,15], target = 9", "expectedText": "[1,2]", "fails": true }
+```
+
+- `fails` is `false` when the student's code gave the right answer on every input tried.
+- The solution is never returned.
+- Uses the student's own key when one is saved, otherwise the server's key.
+- At most 3 a minute and 20 a day per student, and 100 a day on the server's key, then HTTP 429.
+- HTTP 503 with `{ "error": "message" }` when no key is set up, the provider or runner fails, or the reply cannot be used. HTTP 422 when the code or the tests cannot be run.
+
 ### Errors
 
 | Case | Response |
