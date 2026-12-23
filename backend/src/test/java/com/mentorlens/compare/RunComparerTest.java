@@ -158,4 +158,19 @@ class RunComparerTest {
         var correct = run("2|{\"a\":[2,1],\"m\":{\"y\":2,\"x\":1}}", "3|{\"a\":[1,2],\"m\":{\"x\":1,\"y\":2}}");
         assertDifference(comparer.compare(yours, correct).orElseThrow(), 2, 2, "a", "[2,2]", "[1,2]");
     }
+
+    @Test
+    void theCorrectRunsStepIsReportedToo() {
+        var yours = run("2|{\"t\":0}", "3|{\"t\":0}", "4|{\"t\":-5}");
+        var correct = run("2|{\"t\":0}", "9|{\"t\":0}", "3|{\"t\":0}", "4|{\"t\":5}");
+        assertEquals(4, comparer.compare(yours, correct).orElseThrow().correctStep());
+    }
+
+    @Test
+    void whatAShortenedRunDidNotRecordIsNotADifference() {
+        var yours = run("2|{\"i\":0}", "3|{\"i\":1}", "2|{\"i\":2}");
+        var correct = run("2|{\"i\":0}", "9|{\"i\":0}", "3|{\"i\":1}");
+        assertTrue(comparer.compare(yours, correct, true, true).isEmpty());
+        assertTrue(comparer.compare(yours.subList(0, 2), correct, true, false).isEmpty());
+    }
 }

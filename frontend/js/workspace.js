@@ -1,4 +1,4 @@
-import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, storeSubmission, toast, spinner, draftKey } from './ui.js';
+import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, toast, spinner, draftKey } from './ui.js';
 import { SAMPLE_QUESTION, SAMPLE_CODE, SAMPLE_INPUT, SAMPLE_EXPECTED } from './sample.js';
 
 const MONACO = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min';
@@ -53,7 +53,7 @@ async function startEditor() {
     });
     codeField()?.setAttribute('aria-describedby', 'tab-hint submit-message');
     fallback.hidden = true;
-    $('editor-status').textContent = 'Monaco editor';
+    $('editor-status').textContent = '';
   } catch {
     $('editor-status').textContent = 'Plain editor (Monaco could not load)';
     $('tab-hint').textContent = 'Press Esc, then Tab, to move focus out of the editor.';
@@ -194,7 +194,11 @@ function show(kind, text, title) {
 
 // Asks the AI for whatever is missing and shows it. Resolves to whether the code fails the test.
 async function fillWithAi(payload) {
+  const before = JSON.stringify(values());
   const found = await api.findTest(payload.code, payload.question, payload.failingTest.inputText);
+  if (JSON.stringify(values()) !== before) {
+    throw new Error('You changed the form while AI was working, so nothing was filled in. Press the button again.');
+  }
   const next = withAiTest(payload, found);
   $('question').value = next.question;
   $('input-text').value = next.failingTest.inputText;
@@ -271,8 +275,6 @@ async function onSubmit(e) {
     const reply = await api.submit(payload);
     const id = reply && (typeof reply.id === 'string' || typeof reply.id === 'number') ? String(reply.id) : '';
     if (!id) throw new Error('The server accepted the submission but did not return its id. Please try again.');
-    // The result API does not return the code, so keep it in this browser for the replay panes.
-    storeSubmission(id, { code: payload.code, question: payload.question, ...payload.failingTest });
     dirty = false;
     location.assign(`result.html?id=${encodeURIComponent(id)}`);
   } catch (err) {

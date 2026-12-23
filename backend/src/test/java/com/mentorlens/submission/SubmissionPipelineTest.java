@@ -357,8 +357,14 @@ class SubmissionPipelineTest {
     }
 
     @Test
-    void crashWithMatchingOutputIsNotPassed() {
+    void aLongRunWithTheRightAnswerPasses() {
         when(runner.run(STUDENT, IN)).thenReturn(run("TRUNCATED", "[1,2]", steps(1)));
+        assertThat(result(process("[1,2]")).get("passed").asBoolean()).isTrue();
+    }
+
+    @Test
+    void crashWithMatchingOutputIsNotPassed() {
+        when(runner.run(STUDENT, IN)).thenReturn(run("TIMED_OUT", "[1,2]", steps(1)));
         when(ai.review(any(), any(), any(), any(), any())).thenReturn(Optional.empty());
         assertThat(result(process("[1,2]")).get("passed").asBoolean()).isFalse();
     }

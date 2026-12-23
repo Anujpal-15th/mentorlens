@@ -34,7 +34,7 @@
 .chart .point:hover .dot { fill: var(--accent); }
 .chart .point:focus-visible .dot { fill: var(--accent); stroke: var(--ink); stroke-width: 3; }
 .chart-readout { margin-top: 10px; min-height: 3.1em; color: var(--ink-2); font-size: 0.85rem; overflow-wrap: anywhere; }
-.chart-empty { color: var(--muted); text-align: center; padding: 56px 12px; }
+.chart-empty { color: var(--muted); }
 
 .cal-wrap { max-width: 300px; }
 .cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
@@ -50,7 +50,8 @@
 .stackbar { display: flex; gap: 3px; height: 10px; border-radius: 5px; overflow: hidden; }
 .seg { flex-basis: 0; min-width: 6px; }
 .seg-done { background: var(--good); }
-.seg-failed { background: var(--run-yours); }
+.seg-work { background: var(--run-yours); }
+.seg-failed { background: var(--muted); }
 .seg-pending { background: var(--warn); }
 .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .legend li { display: flex; align-items: center; gap: 10px; }

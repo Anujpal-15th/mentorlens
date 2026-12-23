@@ -1,6 +1,6 @@
 // Result page: waiting state, verdict, side-by-side replay, AI mentor panel.
 import {
-  api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, storeSubmission, loadJson, toast,
+  api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, loadJson, toast,
   spinner, draftKey, highlight,
 } from './ui.js';
 import {
@@ -71,7 +71,6 @@ async function resubmit(e) {
   const { code, question, inputText, expectedText } = S.meta;
   try {
     const reply = await api.submit({ language: 'python', question, code, failingTest: { inputText, expectedText } });
-    storeSubmission(reply.id, S.meta);
     location.assign(`result.html?id=${encodeURIComponent(reply.id)}`);
   } catch (err) {
     if (err.status === 401) return;
@@ -169,7 +168,7 @@ function buildPane(side) {
   let note = null;
   if (code == null) {
     note = el('div', { class: 'pane-note' }, mine
-      ? 'Your code is not stored in this browser, so only line numbers are shown.'
+      ? 'Your code could not be loaded, so only line numbers are shown.'
       : 'The correct code stays hidden until hint level 4. The lines it ran and its variables are real.');
   }
   const root = el('div', { class: 'pane' },
@@ -197,7 +196,9 @@ function renderPane(p, c, fresh) {
   const prev = mine ? c.previousYours : c.previousCorrect;
   const held = mine ? c.yoursHeld : c.correctHeld;
   const other = mine ? c.correct : c.yours;
-  const diffs = S.panes.length > 1 ? differingVariables(step, other) : new Set();
+  const diffs = S.panes.length < 2 ? new Set()
+    : S.replay.aligned ? differingVariables(step, other)
+      : new Set(c.atDifference ? [S.view.firstDifference.variable] : []);
   const line = step ? Number(step.line) : null;
 
   p.items.forEach((li, i) => li.classList.toggle('is-current', i + 1 === line));
@@ -376,7 +377,8 @@ function renderReplay() {
     notes.append(el('div', { class: 'callout', id: 'callout', role: 'note' }, icon('target'),
       el('div', {}, el('strong', {}, differenceCallout(fd)),
         el('div', { style: { marginTop: '4px', fontSize: '0.85rem', color: '#991b1b' } },
-          'Both runs are aligned step by step. Up to this step they match; from here they part.'))));
+          S.replay.aligned ? 'Both runs are aligned step by step. Up to this step they match; from here they part.'
+            : 'The two versions have different lines, so the correct run is lined up with yours at this step.'))));
   } else {
     notes.append(el('div', { style: { margin: '14px 16px 0' } }, alertBox('info', S.view.compare.reason)));
   }
@@ -615,7 +617,11 @@ async function loadSubmission() {
   renderStatus({ status: 'QUEUED', queuePosition: 0 });
   let waited = false;
   try {
-    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => { if (s.status !== 'DONE') { waited = true; renderStatus(s); } } });
+    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => {
+      S.meta = s.submitted || null;
+      S.studentCode = S.meta?.code ?? null;
+      if (s.status !== 'DONE') { waited = true; renderStatus(s); }
+    } });
     if (sub.status === 'DONE' && sub.result) {
       renderResult(sub);
       if (waited) { // the visitor was watching the spinner: say what happened and take them to it
@@ -636,7 +642,5 @@ if (loc.sample) loadSample();
 else if (!loc.id) renderEmpty();
 else if (requireAuth()) {
   S.id = loc.id;
-  S.meta = loadJson(`mentorlens.sub.${loc.id}`);
-  S.studentCode = typeof S.meta?.code === 'string' ? S.meta.code : null;
   loadSubmission();
 }

@@ -85,6 +85,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
   "queuePosition": 0,
   "stage": null,
   "error": null,
+  "submitted": { "code": "class Solution: ...", "question": "Two Sum ...", "inputText": "numbers = [2,7,11,15], target = 9", "expectedText": "[1,2]" },
   "result": {
     "outcome": "NORMAL",
     "error": null,
@@ -93,7 +94,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
     "expectedOutput": [1, 2],
     "studentTrace": [],
     "correctTrace": [],
-    "firstDifference": { "step": 8, "line": 9, "variable": "left", "yours": 1, "correct": 0 },
+    "firstDifference": { "step": 8, "line": 9, "variable": "left", "yours": 1, "correct": 0, "correctStep": 8 },
     "explanation": {
       "what": "Your code returned [] and the expected answer was [1, 2].",
       "where": "On line 9, left moved when the total was too big.",
@@ -115,7 +116,9 @@ Field rules:
 - `error` is `null` unless `status` is `FAILED`, when it is a message string.
 - `outcome` is one of `NORMAL`, `EXCEPTION`, `TIMED_OUT`, `TRUNCATED`, `UNSUPPORTED`. `UNSUPPORTED` means the question type is not supported yet.
 - `score` is a code quality score, a whole number from 0 to 100. It is `null` when no checked AI reply is available, or when the AI reported issues and none could be used. It is a guide, not a grade.
-- `line` is the line number in the submitted code.
+- `line` is the line number in the submitted code. `correctStep` is the step of the correct run that shows the correct value; it differs from `step` when the two versions have different lines.
+- `submitted` is what the student sent, always present.
+- `TRUNCATED` means the code ran to its end and gave its answer, but took more steps than can be recorded. It can pass.
 - `correctTrace` is `null` when no tested correct version is available. `firstDifference` is `null` in that case, and also when the runs can't be aligned or no difference was found.
 - Pilot: for students in the explanation-only group, `correctTrace` and `firstDifference` are always `null`, even when a tested correct version exists. Everything else (the student's own trace, `explanation`, `score`, hints, and the level 4 correct code) is unchanged. The page must treat these two as "not shown" and must not infer from them that no checked explanation is available. The group is set by admins and is not exposed by any API.
 - `passed` is `true` when the run ended normally and the output equals the expected output. Numbers may differ by up to 0.00001, also inside lists and objects. Booleans never equal numbers, and strings must match exactly.
@@ -280,7 +283,7 @@ Every step's `line` must be sent as an integer. A reply with a missing, null or 
 
 Every step needs `step`, `line`, `event`, `function` and `variables`. `output` must be present when `outcome` is `NORMAL` (`null` is allowed). Extra fields are ignored.
 
-The whole reply is at most 5 MB and must arrive within 30 seconds, so the runner needs its own shorter time limit and should cut a long trace and report `TRUNCATED`.
+The whole reply is at most 5 MB and must arrive within 30 seconds, so the runner needs its own shorter time limit. When there are too many steps it stops recording, lets the code finish, and reports `TRUNCATED` with the real `output`. A run that then never ends is `TIMED_OUT`.
 
 The reply must be valid JSON. Python's `json.dumps` writes `Infinity` and `NaN`, which are not JSON, so send those values as the strings `"inf"`, `"-inf"` and `"nan"`.
 

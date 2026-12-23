@@ -1,5 +1,6 @@
 package com.mentorlens.ai;
 
+import com.mentorlens.auth.UserRepository;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,14 +39,16 @@ public class AiProviders {
     private static final Pattern GPT = Pattern.compile("gpt-(\\d+(?:\\.\\d+)?)(-mini)?");
 
     private final RestClient http;
+    private final UserRepository users;
 
     @Autowired
-    public AiProviders() {
-        this(timed());
+    public AiProviders(UserRepository users) {
+        this(timed(), users);
     }
 
-    AiProviders(RestClient http) {
+    AiProviders(RestClient http, UserRepository users) {
         this.http = http;
+        this.users = users;
     }
 
     private static RestClient timed() {
@@ -109,7 +112,7 @@ public class AiProviders {
         return any;
     }
 
-    /** Uses the model picked when the key was saved. Picks again when there is none or it no longer exists. */
+    /** Uses the model picked when the key was saved. Picks again, and saves it, when there is none or it is gone. */
     public String complete(AiKey key, String prompt) {
         HttpClientErrorException refused = null;
         if (key.model() != null) {
@@ -122,7 +125,9 @@ public class AiProviders {
         String model = pickModel(key.provider(), key.apiKey());
         if (model == null) throw new IllegalStateException("no suitable model for this key");
         if (refused != null && model.equals(key.model())) throw refused; // the model was not the problem
-        return send(new AiKey(key.provider(), model, key.apiKey()), prompt);
+        String reply = send(new AiKey(key.provider(), model, key.apiKey()), prompt);
+        if (key.owner() != null) users.saveAiModel(key.owner(), key.provider(), model);
+        return reply;
     }
 
     private String send(AiKey key, String prompt) {

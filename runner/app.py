@@ -151,6 +151,9 @@ def run(request: RunRequest, http: Request) -> dict:
     # Local mode has no real sandbox, so only programs on this computer may use it.
     if sandbox.mode() == "local" and (http.client is None or http.client.host not in ("127.0.0.1", "::1")):
         raise HTTPException(status_code=403, detail="Local mode only answers this computer.")
+    # A web page can point its own name at 127.0.0.1; the browser then still sends that name.
+    if sandbox.mode() == "local" and http.url.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise HTTPException(status_code=403, detail="Local mode only answers this computer.")
     try:
         return sandbox.run(request.code, request.inputText)
     except sandbox.Unavailable as e:

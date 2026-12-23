@@ -195,6 +195,13 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - The solution is never returned. Anything the student typed is kept. Limits: 3 a minute and 20 a day per student, 100 a day on the server's key.
 - Prompt: `prompts/tests.txt`. Not tried with a real AI key yet.
 
+## Round 5: review, security audit and nav bar (23 Dec, branch `anuj-nav-and-audit`)
+- Nine review findings and seven security findings fixed; the list is in `docs/company/round-5.md`.
+- `TRUNCATED` now means the code finished but not every step was kept, so it can pass. An endless loop is `TIMED_OUT`.
+- `GET /api/submissions/{id}` also returns `submitted` (code, question, test). `firstDifference` has `correctStep`.
+- The server listens on this computer only, unless `SERVER_ADDRESS` is set.
+- Student code can still fake its own result with effort; Docker protects the computer, not the grade.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.
@@ -219,7 +226,7 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - Assign pilot groups before students start, because unassigned students see the comparison.
 
 ## Check in Aryan's pull requests
-- Student code can't fake the reply, including by printing JSON.
+- Student code can't easily fake the reply, including by printing JSON or through `random._os`.
 - `/run` isn't reachable from the internet.
 - Variables exclude `self` and memory addresses, and every step's `line` is an integer.
 - `output` holds the changed input for in-place questions.

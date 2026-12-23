@@ -40,6 +40,7 @@ class TestController {
     static final int PER_DAY = 20;
     static final int SERVER_KEY_PER_DAY = 100; // across all students
     static final int MAX_INPUTS = 6;
+    private static final long RUN_BUDGET_NS = 30_000_000_000L; // for trying inputs, after the AI's answer
     private static final int MAX_TEXT = 5000; // the same limit as a submission's fields
     private static final long DAY = 86_400_000;
     private static final JsonMapper MAPPER = new JsonMapper();
@@ -87,7 +88,7 @@ class TestController {
     private AiKey ownKey(User u) {
         if (u.getAiKeyCipher() == null) return null;
         try {
-            return new AiKey(u.getAiProvider(), u.getAiModel(), crypto.decrypt(u.getAiKeyCipher(), u.getId()));
+            return new AiKey(u.getAiProvider(), u.getAiModel(), crypto.decrypt(u.getAiKeyCipher(), u.getId()), u.getId());
         } catch (RuntimeException e) { // never fall back to the server's key
             throw error(HttpStatus.SERVICE_UNAVAILABLE, "Your saved API key can no longer be read. Save it again in Settings.");
         }
@@ -110,18 +111,19 @@ class TestController {
     /** The first input the student's code fails, else the first that works at all. */
     private Map<String, Object> choose(String code, AiTests tests, List<String> inputs) {
         Map<String, Object> passing = null;
+        long stopAt = System.nanoTime() + RUN_BUDGET_NS;
         for (String input : inputs.subList(0, Math.min(inputs.size(), MAX_INPUTS))) {
+            if (System.nanoTime() > stopAt) break; // the student is waiting
             if (input.length() > MAX_TEXT) continue;
             RunResult correct = run(tests.correctCode(), input);
-            if (!"NORMAL".equals(correct.outcome()) || correct.output() == null) continue;
+            if (!correct.answered()) continue;
             String expected = MAPPER.writeValueAsString(correct.output());
             if (expected.length() > MAX_TEXT) continue;
             RunResult mine = run(code, input);
             if ("UNSUPPORTED".equals(mine.outcome())) {
                 throw error(HttpStatus.UNPROCESSABLE_CONTENT, mine.error() == null ? "This code cannot be run yet." : mine.error());
             }
-            boolean fails = !"NORMAL".equals(mine.outcome()) || mine.output() == null
-                    || !RunComparer.sameValue(mine.output(), correct.output());
+            boolean fails = !mine.answered() || !RunComparer.sameValue(mine.output(), correct.output());
             if (fails) return found(tests, input, expected, true);
             if (passing == null) passing = found(tests, input, expected, false);
         }

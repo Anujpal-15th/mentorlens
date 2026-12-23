@@ -24,7 +24,7 @@ class LlmAiClientTest {
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
     private LlmAiClient client(String key) {
-        return new LlmAiClient(new AiProviders(builder.build()), key, "gemini-flash-latest");
+        return new LlmAiClient(new AiProviders(builder.build(), null), key, "gemini-flash-latest");
     }
 
     private static String reply(String text) throws Exception {

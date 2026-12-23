@@ -37,7 +37,7 @@ uvicorn app:app --port 8000
 Not yet: design questions with several calls, and problems that need `input()`. These return `UNSUPPORTED` with a reason.
 
 ### Limits
-5 seconds, 5,000 steps, 512 MB (256 MB in Docker), 4 runs at once. In steps, long lists keep 200 items and long text 2,000 characters; the output is never shortened. One built-in call that never ends, such as `sum(range(10**12))`, is stopped without its steps.
+5 seconds, 5,000 recorded steps (longer code still runs to its answer), 512 MB (256 MB in Docker), 4 runs at once. In steps, long lists keep 200 items and long text 2,000 characters; the output is never shortened. One built-in call that never ends, such as `sum(range(10**12))`, is stopped without its steps.
 
 ## Analysis Service (FastAPI)
 

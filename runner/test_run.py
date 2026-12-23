@@ -139,18 +139,48 @@ def test_helpers_recursion_and_common_names():
 
 def test_long_output_is_not_shortened():
     assert solve("return list(range(1000))")["output"] == list(range(1000))
+    assert solve("return 'ab' * 1500")["output"] == "ab" * 1500
+
+
+def test_a_list_that_never_ends_is_an_error():
+    code = "class Solution:\n    def f(self, head: ListNode) -> ListNode:\n        head.next.next = head\n        return head"
+    r = sandbox.run(code, "head = [1,2]")
+    assert r["outcome"] == "EXCEPTION" and "loops back" in r["error"]
+    tree = "class Solution:\n    def f(self, root: TreeNode) -> TreeNode:\n        root.left = {}\n        return root"
+    assert sandbox.run(tree.format("root"), "root = [1]")["outcome"] == "EXCEPTION"
+    shared = tree.format("root.right = TreeNode(2)")
+    assert sandbox.run(shared, "root = [1]")["output"] == [1, 2, 2]
+
+
+def test_a_forgotten_return_is_not_an_answer():
+    assert solve("sorted(s)", "s", "s = [1,2]")["output"] is None
+    code = "class Solution:\n    def f(self, s) -> None:\n        s.sort()"
+    assert sandbox.run(code, "s = [1,2]")["output"] == [1, 2]
+
+
+def test_graph_questions_are_unsupported():
+    code = "class Solution:\n    def f(self, node: Optional['Node']) -> Optional['Node']:\n        return node.val"
+    assert sandbox.run(code, "node = [[2],[1]]")["outcome"] == "UNSUPPORTED"
 
 
 # ---- limits
 
 def test_endless_loop_keeps_its_steps():
     r = solve("while True:\n    a += 1")
-    assert r["outcome"] == "TRUNCATED" and len(r["steps"]) == harness.MAX_STEPS
+    assert r["outcome"] == "TIMED_OUT" and len(r["steps"]) == harness.MAX_STEPS
+
+
+def test_a_long_run_still_gives_its_answer():
+    r = solve("for i in range(20000):\n    a += i\nreturn a")
+    assert (r["outcome"], r["output"]) == ("TRUNCATED", sum(range(20000)) + 1)
+    assert len(r["steps"]) == harness.MAX_STEPS
+    r = solve("g = [[1] * 60 for _ in range(60)]\nfor row in g:\n    for v in row:\n        a += v\nreturn a")
+    assert (r["outcome"], r["output"]) == ("TRUNCATED", 3601)
 
 
 def test_catching_everything_does_not_escape_the_limit():
     r = solve("while True:\n    try:\n        a += 1\n    except BaseException:\n        pass")
-    assert r["outcome"] == "TRUNCATED"
+    assert r["outcome"] == "TIMED_OUT"
 
 
 def test_slow_code_times_out():
@@ -185,6 +215,22 @@ def test_printing_json_or_exiting_cannot_fake_the_reply():
     assert r["outcome"] == "EXCEPTION" and r["stdout"] == fake + "\n"
 
 
+def test_system_calls_and_frames_are_out_of_reach():
+    for fd in (3, 4, 5):
+        r = solve(f"import random\nrandom._os.write({fd}, b'{{}}')\nrandom._os._exit(0)")
+        assert r["outcome"] == "EXCEPTION" and "PermissionError" in r["error"]
+    r = solve("try:\n    1 / 0\nexcept Exception as e:\n    return e.__traceback__.tb_frame.f_back.f_locals")
+    assert r["outcome"] == "UNSUPPORTED"
+    assert solve("import random\nrandom.seed(1)\nreturn random.randint(1, 1)")["output"] == 1
+
+
+def test_a_flood_of_output_is_stopped(monkeypatch):
+    flood = [sys.executable, "-c", "import sys\nwhile True: sys.stdout.write('x' * 65536)"]
+    monkeypatch.setattr(sandbox, "_command", lambda _: flood)
+    r = sandbox.run("", "")
+    assert r["outcome"] == "EXCEPTION" and "too large" in r["error"]
+
+
 def test_settings_do_not_reach_the_code(monkeypatch):
     monkeypatch.setenv("AI_API_KEY", "secret-value")
     assert "secret-value" not in json.dumps(solve("import random\nreturn dict(random._os.environ)"))
@@ -193,7 +239,7 @@ def test_settings_do_not_reach_the_code(monkeypatch):
 # ---- service
 
 def client(host="127.0.0.1"):
-    return TestClient(app_module.app, client=(host, 5000))
+    return TestClient(app_module.app, base_url="http://127.0.0.1:8000", client=(host, 5000))
 
 
 def post(c, **changes):
@@ -208,6 +254,9 @@ def test_run_endpoint():
 def test_run_refuses_other_languages_and_other_computers():
     assert post(client(), language="java").status_code == 400
     assert post(client("192.168.1.20")).status_code == 403
+    rebound = client()
+    rebound.base_url = "http://evil.example:8000"
+    assert post(rebound).status_code == 403
 
 
 def test_without_docker_the_default_mode_runs_nothing(monkeypatch):

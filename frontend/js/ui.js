@@ -125,11 +125,15 @@ export function renderTopBar(active) {
   const account = el('div', { class: 'account' });
   if (signedIn) {
     account.append(
-      el('span', { class: 'account-email', title: email || '' }, email || 'Signed in'),
-      el('button', {
-        class: 'btn btn-ghost btn-sm', type: 'button', 'aria-label': 'Log out',
-        onclick: () => { api.logout(); location.assign('login.html'); },
-      }, icon('logout'), el('span', { class: 'logout-label' }, 'Log out')),
+      // The browser closes a popover on Escape and on a click outside.
+      el('button', { class: 'avatar', type: 'button', popovertarget: 'account-menu', 'aria-label': 'Your account' },
+        (email || '?')[0].toUpperCase()),
+      el('div', { class: 'account-menu', id: 'account-menu', popover: 'auto' },
+        el('p', {}, 'Logged in as', el('strong', {}, email || 'Unknown')),
+        el('button', {
+          class: 'menu-item', type: 'button',
+          onclick: () => { api.logout(); location.assign('login.html'); },
+        }, icon('logout'), 'Log out')),
     );
   } else if (active !== 'login') {
     account.append(el('a', { class: 'btn btn-sm', href: 'login.html' }, 'Log in'));
@@ -142,8 +146,8 @@ export function renderTopBar(active) {
     el('nav', { class: 'nav', 'aria-label': 'Main' },
       signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,
       link('workspace.html', 'New submission', 'workspace'),
-      signedIn ? link('settings.html', 'Settings', 'settings') : null,
-      link('result.html?sample=1', 'Sample', 'sample')),
+      link('result.html?sample=1', 'Sample', 'sample'),
+      signedIn ? link('settings.html', 'Settings', 'settings') : null),
     account));
 }
 

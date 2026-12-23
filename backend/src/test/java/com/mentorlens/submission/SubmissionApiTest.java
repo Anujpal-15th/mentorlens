@@ -247,6 +247,8 @@ class SubmissionApiTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DONE"))
             .andExpect(jsonPath("$.queuePosition").value(0))
             .andExpect(jsonPath("$.result.outcome").value("UNSUPPORTED"))
+            .andExpect(jsonPath("$.submitted.code").value(s.getCode()))
+            .andExpect(jsonPath("$.submitted.inputText").value(s.getFailingInput()))
             .andExpect(jsonPath("$.error").doesNotExist())
             .andExpect(content().string(Matchers.not(Matchers.containsString("SECRET"))));
     }

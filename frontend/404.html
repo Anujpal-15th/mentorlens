@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page not found · MentorLens</title>
@@ -11,14 +12,7 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/graphics.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M3 13h8c7 0 7-8 18-8' stroke='%23e4552d'/%3E%3Cpath d='M3 19h8c7 0 7 8 18 8' stroke='%230b7f6d'/%3E%3C/svg%3E">
-  <script type="module">
-    import { renderTopBar } from './js/ui.js';
-    import { illustration } from './js/graphics.js';
-    renderTopBar();
-    // <base> would send the skip link to the home page.
-    document.querySelector('.skip-link').href = `${location.pathname}${location.search}#main`;
-    document.getElementById('lost').prepend(illustration('error'));
-  </script>
+  <script type="module" src="js/lost.js"></script>
 </head>
 <body>
   <header id="topbar" class="topbar"></header>

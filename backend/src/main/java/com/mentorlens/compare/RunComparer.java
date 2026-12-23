@@ -52,8 +52,10 @@ public class RunComparer {
      * are shared (shared names divided by all distinct names across both runs), since the runs are
      * then not comparable. If one run stops short with no difference in values, returns the shorter
      * run's last step with a null variable and null values.
+     *
+     * @param yoursCut whether the end of your run was not recorded, so it says nothing about what is missing
      */
-    public Optional<FirstDifference> compare(List<Step> yours, List<Step> correct) {
+    public Optional<FirstDifference> compare(List<Step> yours, List<Step> correct, boolean yoursCut, boolean correctCut) {
         if (yours.isEmpty() || correct.isEmpty() || sharedRatio(yours, correct) < 0.5) {
             return Optional.empty();
         }
@@ -70,7 +72,7 @@ public class RunComparer {
                     JsonNode va = a.variables().get(name);
                     JsonNode vb = b.variables().get(name);
                     if (!sameValue(va, vb)) {
-                        return Optional.of(new FirstDifference(a.step(), causes[i], name, va, vb));
+                        return Optional.of(new FirstDifference(a.step(), causes[i], name, va, vb, b.step()));
                     }
                 }
             }
@@ -88,14 +90,15 @@ public class RunComparer {
             int k = 0;
             while (k < a.size() && k < b.size() && sameValue(a.get(k).value(), b.get(k).value())) k++;
             missing |= k == a.size() && k < b.size();
+            if (k == b.size() && correctCut) continue;
             if (k < a.size() && a.get(k).index() < firstAt) {
                 firstAt = a.get(k).index();
-                JsonNode expected = b.get(Math.min(k, b.size() - 1)).value(); // or where it stayed
+                Change expected = b.get(Math.min(k, b.size() - 1)); // or where it stayed
                 first = new FirstDifference(yours.get(firstAt).step(), causes[firstAt], name,
-                        a.get(k).value(), expected);
+                        a.get(k).value(), expected.value(), correct.get(expected.index()).step());
             }
         }
-        if (first != null || yours.size() == correct.size()) {
+        if (first != null || yoursCut || correctCut || yours.size() == correct.size()) {
             return Optional.ofNullable(first);
         }
         boolean yoursShorter = yours.size() < correct.size();
@@ -104,7 +107,11 @@ public class RunComparer {
         if ("return".equals(last.event()) && !(yoursShorter && missing)) {
             return Optional.empty();
         }
-        return Optional.of(new FirstDifference(last.step(), last.line(), null, null, null));
+        return Optional.of(new FirstDifference(last.step(), last.line(), null, null, null, last.step()));
+    }
+
+    Optional<FirstDifference> compare(List<Step> yours, List<Step> correct) {
+        return compare(yours, correct, false, false);
     }
 
     private record Change(int index, JsonNode value) {}
