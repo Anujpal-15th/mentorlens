@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApi, TOKEN_KEY } from '../js/api.js';
-import { readLocation, pollSubmission, progressView, resultView, lineDiff } from '../js/result-model.js';
+import { readLocation, pollSubmission, progressView, resultView, lineDiff, draftFromMeta, NO_DIFFERENCE } from '../js/result-model.js';
 import { buildSampleSubmission, SAMPLE_CODE, SAMPLE_CORRECT_CODE } from '../js/sample.js';
 import { memoryStorage, fakeFetch, trace } from './helpers.js';
 
@@ -87,7 +87,8 @@ test('singlePaneWhenNoCorrectRunOrNoDifference', () => {
   const noRun = resultView({ ...baseResult, correctTrace: null, firstDifference: null });
   assert.equal(noRun.compare.mode, 'single');
   assert.equal(noRun.compare.reason, 'Only your run is shown.');
-  assert.match(resultView({ ...baseResult, firstDifference: null }).compare.reason, /different approach/);
+  assert.equal(resultView({ ...baseResult, firstDifference: null }).compare.reason, NO_DIFFERENCE);
+  assert.equal(resultView({ ...baseResult, passed: true, firstDifference: null }).compare.reason, NO_DIFFERENCE);
   assert.equal(resultView(baseResult).compare.mode, 'side-by-side');
 });
 
@@ -189,7 +190,16 @@ test('unknownStatusStopsPolling', async () => {
   assert.equal(progressView(out).state, 'failed');
 });
 
-test('passedWithNoDifferenceSaysRunsMatched', () => {
-  const v = resultView({ ...baseResult, passed: true, firstDifference: null });
-  assert.match(v.compare.reason, /matched the verified correct run/);
+test('serverErrorIsRetriedButClientErrorIsNot', async () => {
+  const fetch = fakeFetch([{ status: 503, body: {} }, { status: 200, body: done(baseResult) }]);
+  assert.equal((await pollSubmission(apiWith(fetch), 'abc', { sleep: async () => {} })).status, 'DONE');
+  const gone = fakeFetch([{ status: 404, body: {} }]);
+  await assert.rejects(pollSubmission(apiWith(gone), 'abc', { sleep: async () => {} }));
+  assert.equal(gone.calls.length, 1);
+});
+
+test('draftFromMetaMapsToWorkspaceFields', () => {
+  assert.deepEqual(draftFromMeta({ code: 'c', question: 'q', inputText: 'i', expectedText: 'e' }),
+    { code: 'c', question: 'q', 'input-text': 'i', 'expected-text': 'e' });
+  assert.equal(draftFromMeta(null), null);
 });

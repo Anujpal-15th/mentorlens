@@ -16,7 +16,7 @@ const WAIT_STATES = new Set(['QUEUED', 'RUNNING']);
 export const RETRIES = 3;
 
 // Reads the submission until it is DONE or FAILED. It only ever GETs: a reload never resubmits.
-// A network failure (status 0) is retried with backoff; an unknown status stops polling.
+// A network failure (status 0) or a 5xx is retried with backoff; an unknown status stops polling.
 export async function pollSubmission(api, id, { onUpdate = () => {}, sleep = defaultSleep, interval = POLL_MS, isCancelled = () => false } = {}) {
   let failures = 0;
   for (;;) {
@@ -25,7 +25,8 @@ export async function pollSubmission(api, id, { onUpdate = () => {}, sleep = def
       sub = await api.getSubmission(id);
       failures = 0;
     } catch (err) {
-      if (err.status !== 0 || failures >= RETRIES - 1) throw err;
+      const transient = err.status === 0 || err.status >= 500;
+      if (!transient || failures >= RETRIES - 1) throw err;
       failures += 1;
       await sleep(interval * 2 ** (failures - 1));
       continue;
@@ -67,6 +68,15 @@ const OUTCOMES = {
 
 export const NO_EXPLANATION = 'No checked explanation is available for this submission. Your real run and the output comparison are still shown.';
 
+export const NO_DIFFERENCE = 'No step-by-step variable difference was found. Compare the two outputs and the line that builds the answer.';
+
+// The workspace draft for a stored submission, so "Edit and resubmit" opens this code.
+export function draftFromMeta(meta) {
+  if (typeof meta?.code !== 'string') return null;
+  const { code, question = '', inputText = '', expectedText = '' } = meta;
+  return { code, question, 'input-text': inputText, 'expected-text': expectedText };
+}
+
 export function humanize(slug) {
   if (!slug || typeof slug !== 'string') return null;
   const s = slug.replace(/[-_]+/g, ' ').trim();
@@ -86,12 +96,10 @@ export function resultView(r) {
   const hasCorrect = Array.isArray(r.correctTrace);
   const fd = r.firstDifference || null;
 
-  let compare;
-  if (hasCorrect && fd) compare = { mode: 'side-by-side', reason: null };
-  // Neutral on purpose: explanation-only pilot students also get a null correctTrace.
-  else if (!hasCorrect) compare = { mode: 'single', reason: 'Only your run is shown.' };
-  else if (passed) compare = { mode: 'single', reason: 'Your run matched the verified correct run step by step, so only your run is shown.' };
-  else compare = { mode: 'single', reason: 'Your run and the verified correct run could not be lined up step by step (they likely take a different approach), so only your run is shown.' };
+  // With no difference there are several possible causes, so the wording claims none of them.
+  const compare = hasCorrect && fd
+    ? { mode: 'side-by-side', reason: null }
+    : { mode: 'single', reason: hasCorrect ? NO_DIFFERENCE : 'Only your run is shown.' };
 
   const explanation = !r.noCheckedExplanation && r.explanation && (r.explanation.what || r.explanation.where || r.explanation.why)
     ? { what: r.explanation.what || '', where: r.explanation.where || '', why: r.explanation.why || '' }

@@ -43,21 +43,25 @@ export function createApi({
   baseUrl,
   onUnauthorized = defaultUnauthorized,
 } = {}) {
-  const base = (baseUrl || readKey(storage, BASE_KEY) || DEFAULT_BASE).replace(/\/+$/, '');
+  // A stored server address is a developer setting: on a hosted page it must not redirect the token.
+  const local = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
+  const base = (baseUrl || (local && readKey(storage, BASE_KEY)) || DEFAULT_BASE).replace(/\/+$/, '');
 
   async function request(method, path, body) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const token = readKey(storage, TOKEN_KEY);
-    if (token) headers.Authorization = `Bearer ${token}`;
+    // An old token would make the server reject even a login, so auth calls never send one.
+    if (token && !path.startsWith('/api/auth/')) headers.Authorization = `Bearer ${token}`;
 
     let res;
+    let text;
     try {
       res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      text = await res.text(); // the connection can also drop while the body is arriving
     } catch {
       throw new ApiError(0, `Can't reach the MentorLens server at ${base}. Check that the backend is running.`);
     }
-    const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
 
@@ -94,6 +98,11 @@ export function createApi({
     logout() {
       writeKey(storage, TOKEN_KEY, null);
       writeKey(storage, EMAIL_KEY, null);
+      // Saved code, drafts and hints must not stay behind for the next person on this browser.
+      try {
+        const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+        for (const k of keys) if (k.startsWith('mentorlens.') && k !== BASE_KEY) storage.removeItem(k);
+      } catch { /* storage unavailable */ }
     },
   };
 }

@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Size;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -36,6 +38,39 @@ class AuthController {
     // login must not apply registration password rules
     record Login(@NotBlank @NoNul @Size(max = 254) String email, @NotBlank @NoNul String password) {}
 
+    /**
+     * Failed logins per email, for guessing spread over many addresses.
+     * ponytail: in-memory, single instance; use a shared store when running several.
+     */
+    static class LoginThrottle {
+        static final int MAX_FAILURES = 10;
+        static final long WINDOW_MILLIS = 15 * 60_000;
+
+        private record Failures(int count, long since) {}
+
+        private final LongSupplier millis;
+        private final Map<String, Failures> failures = new HashMap<>();
+
+        LoginThrottle(LongSupplier millis) {
+            this.millis = millis;
+        }
+
+        /** Counts the attempt before the password is checked, so parallel guesses cannot slip past. */
+        synchronized boolean tryAttempt(String email) {
+            long now = millis.getAsLong();
+            failures.values().removeIf(f -> now - f.since() >= WINDOW_MILLIS);
+            Failures f = failures.getOrDefault(email, new Failures(0, now));
+            if (f.count() >= MAX_FAILURES) return false;
+            failures.put(email, new Failures(f.count() + 1, f.since()));
+            return true;
+        }
+
+        synchronized void succeeded(String email) {
+            failures.remove(email);
+        }
+    }
+
+    private final LoginThrottle throttle = new LoginThrottle(System::currentTimeMillis);
     private final UserRepository users;
     private final JwtEncoder encoder;
     private final String allowedDomain; // blank: registration is open
@@ -77,12 +112,18 @@ class AuthController {
 
     @PostMapping("/login")
     Map<String, String> login(@Valid @RequestBody Login c) {
-        User u = users.findByEmail(normalize(c.email())).orElse(null);
+        String email = normalize(c.email());
+        if (!throttle.tryAttempt(email)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                "Too many failed attempts for this account. Wait 15 minutes and try again.");
+        }
+        User u = users.findByEmail(email).orElse(null);
         boolean ok = c.password().getBytes(StandardCharsets.UTF_8).length <= 72
             && hasher.matches(c.password(), u == null ? dummyHash : u.passwordHash);
         if (u == null || !ok) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+        throttle.succeeded(email);
         return Map.of("token", token(u));
     }
 

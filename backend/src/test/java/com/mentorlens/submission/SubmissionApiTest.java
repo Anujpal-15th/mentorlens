@@ -207,6 +207,30 @@ class SubmissionApiTest {
     }
 
     @Test
+    void hundredAndFirstSubmissionTodayIs429() throws Exception {
+        String token = register("d5@x.com");
+        row("d5@x.com", SubmissionStatus.DONE, Instant.now().minus(1, ChronoUnit.DAYS)); // yesterday does not count
+        for (int i = 0; i < 99; i++) row("d5@x.com", SubmissionStatus.DONE, Instant.now());
+        submit(token);
+        mvc.perform(post("/api/submissions").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body("python", "x = 1")))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.error").value("You have reached today's limit of 100 submissions. Try again tomorrow."));
+    }
+
+    @Autowired javax.sql.DataSource dataSource;
+
+    @Test
+    void submissionTableHasBothIndexes() {
+        var columns = new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForList(
+            "select lower(index_name || ':' || column_name) from information_schema.index_columns"
+                + " where lower(table_name) = 'submission' order by index_name, ordinal_position", String.class);
+        org.assertj.core.api.Assertions.assertThat(columns).containsSubsequence(
+            "idx_submission_status_created:status", "idx_submission_status_created:created_at",
+            "idx_submission_user_created:user_id", "idx_submission_user_created:created_at");
+    }
+
+    @Test
     void malformedIdReturns404WithErrorBody() throws Exception {
         mvc.perform(get("/api/submissions/not-a-uuid").header("Authorization", register("b1@x.com")))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("Not found"));
@@ -261,7 +285,7 @@ class SubmissionApiTest {
         submissions.save(old);
         Submission done = row("l2@x.com", SubmissionStatus.DONE, Instant.parse("2026-02-01T10:00:00Z"));
         done.question = "  Two\n\tsum " + "x".repeat(200);
-        done.setResultJson("{\"score\":72,\"firstDifference\":{\"step\":8,\"line\":9}}");
+        done.setResultJson("{\"passed\":false,\"score\":72,\"firstDifference\":{\"step\":8,\"line\":9}}");
         done.setCorrectCode("SECRET-CODE");
         done.setHintLevel(2);
         submissions.save(done);
@@ -272,11 +296,13 @@ class SubmissionApiTest {
             .andExpect(jsonPath("$[0].status").value("DONE"))
             .andExpect(jsonPath("$[0].question").value("Two sum " + "x".repeat(132)))
             .andExpect(jsonPath("$[0].createdAt").value("2026-02-01T10:00:00Z"))
+            .andExpect(jsonPath("$[0].passed").value(false))
             .andExpect(jsonPath("$[0].score").value(72))
             .andExpect(jsonPath("$[0].firstDifferenceLine").value(9))
             .andExpect(jsonPath("$[0].hintLevel").value(2))
             .andExpect(jsonPath("$[0].code").doesNotExist())
             .andExpect(jsonPath("$[1].id").value(old.getId().toString()))
+            .andExpect(jsonPath("$[1].passed").value(Matchers.nullValue()))
             .andExpect(jsonPath("$[1].score").value(Matchers.nullValue()))
             .andExpect(jsonPath("$[1].firstDifferenceLine").value(Matchers.nullValue()))
             .andExpect(jsonPath("$[1].hintLevel").value(0))

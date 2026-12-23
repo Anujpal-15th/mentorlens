@@ -134,3 +134,14 @@ export function storeJson(key, value) {
 export function loadJson(key) {
   try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
 }
+
+// Code kept for the replay panes. Only the newest 50 submissions stay; mentorlens.subs holds their order.
+export function storeSubmission(id, meta) {
+  const index = loadJson('mentorlens.subs');
+  const ids = [String(id), ...(Array.isArray(index) ? index : []).filter((x) => x !== String(id))];
+  for (const old of ids.splice(50)) {
+    try { localStorage.removeItem(`mentorlens.sub.${old}`); } catch { /* not persisted */ }
+  }
+  storeJson('mentorlens.subs', ids);
+  storeJson(`mentorlens.sub.${id}`, meta);
+}

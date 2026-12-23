@@ -56,7 +56,11 @@
           </div>
           <div class="timeline-scale"><span id="scale-start">1</span><span id="scale-end"></span></div>
           <div id="replay-notes"></div>
-          <div class="panes" id="panes"></div>
+          <div class="segmented pane-toggle" id="pane-toggle" role="group" aria-label="Run shown" hidden>
+            <button type="button" data-show="yours" aria-pressed="true">Your run</button>
+            <button type="button" data-show="correct" aria-pressed="false">Correct run</button>
+          </div>
+          <div class="panes" id="panes" data-show="yours"></div>
         </div>
       </section>
 

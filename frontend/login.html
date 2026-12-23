@@ -28,6 +28,7 @@
         </div>
 
         <form id="auth-form" class="stack" novalidate>
+          <div id="next-info" hidden></div>
           <div id="auth-message" aria-live="polite"></div>
           <div class="field">
             <label for="email">Email</label>
@@ -51,7 +52,7 @@
           <button class="btn btn-primary btn-block" id="auth-submit" type="submit">Log in</button>
         </form>
 
-        <details class="settings">
+        <details class="settings" id="settings" hidden>
           <summary>Server settings</summary>
           <div class="row">
             <label class="sr-only" for="api-base">Backend URL</label>

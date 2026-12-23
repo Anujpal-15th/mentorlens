@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -450,14 +451,111 @@ class SubmissionPipelineTest {
     }
 
     @Test
-    void runnerDownOnCorrectVersionMarksFailed() throws Exception {
+    void runnerDownOnCorrectVersionKeepsTheRealRun() {
         studentFailsAndAiReplies();
         when(runner.run(CORRECT, IN)).thenThrow(new IllegalStateException("down"));
-        Submission s = submit("[1,2]");
 
-        queue.enqueue(s.getId());
+        Submission s = process("[1,2]");
 
-        assertThat(awaitFinished(s.getId()).getStatus()).isEqualTo(SubmissionStatus.FAILED);
+        assertThat(s.getStatus()).isEqualTo(SubmissionStatus.DONE);
+        assertThat(s.error).isNull();
+        assertThat(result(s).get("studentTrace")).hasSize(2);
+        assertThat(result(s).get("actualOutput").toString()).isEqualTo("[]");
+        assertNoAiFields(result(s));
+        assertThat(result(s).get("noCheckedExplanation").asBoolean()).isTrue();
+        assertNothingStored(s);
+    }
+
+    private static boolean same(String a, String b) {
+        return SubmissionPipeline.sameValue(json(a), json(b));
+    }
+
+    @Test
+    void numbersWithinToleranceAreEqual() {
+        assertThat(same("2", "2.00000")).isTrue();
+        assertThat(same("0.3", "0.30000000000000004")).isTrue();
+        assertThat(same("[1,2]", "[1,2.0]")).isTrue();
+        assertThat(same("{\"a\":[1.000001]}", "{\"a\":[1]}")).isTrue();
+        assertThat(same("1e999", "1e999")).isTrue();
+    }
+
+    @Test
+    void differentValuesStayDifferent() {
+        assertThat(same("1.0001", "1")).isFalse();
+        assertThat(same("1", "true")).isFalse();
+        assertThat(same("0", "false")).isFalse();
+        assertThat(same("2", "\"2\"")).isFalse();
+        assertThat(same("\"a\"", "\"A\"")).isFalse();
+        assertThat(same("[1]", "[1,1]")).isFalse();
+        assertThat(same("{\"a\":1}", "{\"b\":1}")).isFalse();
+        assertThat(same("9007199254740993", "9007199254740992")).isFalse();
+        assertThat(same("1e999", "1.5")).isFalse();
+        assertThat(same("1" + "0".repeat(400), "1.5")).isFalse();
+    }
+
+    @Test
+    void toleranceAppliesToTheRunOutput() {
+        assertThat(passes("0.30000000000000004", "0.3")).isTrue();
+    }
+
+    private Submission processWithMethod(String correctCode) {
+        String student = "class Solution:\n    def __init__(self):\n        pass\n    def twoSum(self, n, t):\n        return []";
+        Submission s = submissions.save(new Submission(user, "python", "q", student, IN, "[1,2]"));
+        when(runner.run(student, IN)).thenReturn(run("NORMAL", "[]", steps(1)));
+        when(runner.run(correctCode, IN)).thenReturn(run("NORMAL", "[1,2]", steps(0)));
+        when(ai.review(any(), any(), any(), any(), any())).thenReturn(Optional.of(new AiFeedback(correctCode,
+                new AiFeedback.Explanation("w", "wh", "y"), List.of("a", "b", "c"),
+                new AiFeedback.Complexity("O(n)", "O(1)"), "t", List.of(), false)));
+        pipeline.process(s.getId());
+        return submissions.findById(s.getId()).orElseThrow();
+    }
+
+    @Test
+    void correctVersionWithoutStudentsMethodIsNotChecked() {
+        String hardcoded = "print([1,2])  # def twoSumX(";
+
+        Submission s = processWithMethod(hardcoded);
+
+        assertNoAiFields(result(s));
+        assertThat(result(s).get("noCheckedExplanation").asBoolean()).isTrue();
+        assertNothingStored(s);
+        verify(runner, never()).run(hardcoded, IN);
+    }
+
+    @Test
+    void methodNameInACommentDoesNotCount() {
+        Submission s = processWithMethod("# def twoSum(self, n, t):\nclass Solution:\n    def other(self, n, t):\n        return [1,2]");
+
+        assertThat(result(s).get("explanation").isNull()).isTrue();
+    }
+
+    @Test
+    void correctVersionKeepingStudentsMethodIsUsed() {
+        Submission s = processWithMethod("class Solution:\n    def twoSum (self, n, t):\n        return [1,2]");
+
+        assertThat(result(s).get("explanation").isNull()).isFalse();
+    }
+
+    @Test
+    void globalDailyLimitSkipsAiForEveryone() {
+        User me = user;
+        user = users.save(new User(UUID.randomUUID() + "@x.com", "hash"));
+        usedAi(1, Instant.now());
+        user = me; // this student has used none
+        when(runner.run(STUDENT, IN)).thenReturn(run("NORMAL", "[]", steps(1)));
+        Object original = ReflectionTestUtils.getField(pipeline, "globalDailyLimit");
+        assertThat(original).isEqualTo(300);
+        ReflectionTestUtils.setField(pipeline, "globalDailyLimit", 1);
+        try {
+            Submission s = process("[1,2]");
+
+            assertThat(s.getStatus()).isEqualTo(SubmissionStatus.DONE);
+            assertNoAiFields(result(s));
+            assertThat(s.aiUsedAt).isNull();
+            verify(ai, never()).review(any(), any(), any(), any(), any());
+        } finally {
+            ReflectionTestUtils.setField(pipeline, "globalDailyLimit", original);
+        }
     }
 
     @Test

@@ -1,6 +1,6 @@
 // Progress dashboard: stat tiles, score trend, status breakdown and recent submissions.
 import { api, el, svg, icon, alertBox, renderTopBar, requireAuth } from './ui.js';
-import { POLL_MS, SAMPLE_SUBMISSIONS, summarize, scoreSeries, relativeTime, hasPending } from './dashboard-model.js';
+import { POLL_MS, SAMPLE_SUBMISSIONS, summarize, scoreSeries, relativeTime, hasPending, resultHref } from './dashboard-model.js';
 
 const $ = (id) => document.getElementById(id);
 const sample = new URLSearchParams(location.search).get('sample') === '1';
@@ -68,7 +68,7 @@ function render(list, first) {
     el('section', { class: 'kpis', 'aria-labelledby': 'kpi-title' },
       el('h2', { class: 'sr-only', id: 'kpi-title' }, 'Summary'),
       tile(0, 'Submissions', s.total, first),
-      tile(1, 'Solved', s.solved, first),
+      tile(1, 'Solved', s.solved, first, `of ${s.byStatus.done} analysed`),
       tile(2, 'Average score', s.avgScore, first),
       tile(3, 'Hints used', s.hintsUsed, first)),
     el('div', { class: 'dash-grid' },
@@ -84,10 +84,11 @@ function card(i, title, body) {
     el('div', { class: 'card-body' }, body));
 }
 
-function tile(i, label, value, animate) {
+function tile(i, label, value, animate, note) {
   const out = el('span', { class: 'kpi-value' }, value === null ? '—' : '0');
   if (value !== null) countUp(out, value, animate);
-  return el('div', { class: 'card kpi rise', style: `--i:${i}` }, el('span', { class: 'kpi-label' }, label), out);
+  return el('div', { class: 'card kpi rise', style: `--i:${i}` }, el('span', { class: 'kpi-label' }, label), out,
+    note ? el('span', { class: 'kpi-note' }, note) : null);
 }
 
 function countUp(node, to, animate) {
@@ -170,7 +171,7 @@ function recent(list) {
     const hasScore = Number.isFinite(item.score);
     const score = hasScore ? Math.round(item.score) : null;
     const tone = !hasScore ? '' : score >= 80 ? 'pill-good' : score >= 50 ? 'pill-warn' : 'pill-bad';
-    const href = sample ? 'result.html?sample=1' : `result.html?id=${encodeURIComponent(item.id)}`;
+    const href = resultHref(item, sample);
     const question = item.question || 'Untitled submission';
     return el('li', {},
       el('div', { class: 'recent-main' },
@@ -178,7 +179,8 @@ function recent(list) {
         el('time', { datetime: item.createdAt }, relativeTime(item.createdAt))),
       el('span', { class: `pill ${st.pill}` }, icon(st.icon), st.label),
       el('span', { class: `pill score-badge ${tone}` }, hasScore ? `Score ${score}` : 'No score'),
-      el('a', { class: 'btn btn-sm', href, 'aria-label': `Open: ${question}` }, 'Open'));
+      href ? el('a', { class: 'btn btn-sm', href, 'aria-label': `Open: ${question}` }, 'Open')
+        : el('span', { class: 'pill' }, 'Example'));
   }));
 }
 
@@ -215,7 +217,9 @@ window.addEventListener('resize', () => {
 renderTopBar('dashboard');
 if (sample) {
   $('banner').replaceChildren(el('div', { class: 'banner', role: 'note' }, icon('flask'),
-    el('div', {}, el('strong', {}, 'Example data — sign in to see your own progress'))));
+    el('div', {}, el('strong', {}, api.token()
+      ? el('a', { href: 'dashboard.html' }, 'Example data — go to your dashboard')
+      : 'Example data — sign in to see your own progress'))));
   $('banner').hidden = false;
   load();
 } else if (requireAuth()) load();

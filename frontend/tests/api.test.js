@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApi, ApiError, TOKEN_KEY } from '../js/api.js';
+import { createApi, ApiError, TOKEN_KEY, BASE_KEY, DEFAULT_BASE } from '../js/api.js';
 import { memoryStorage, fakeFetch } from './helpers.js';
 
 const base = 'http://localhost:8080';
@@ -61,4 +61,40 @@ test('registerSendsConsent', async () => {
 test('networkErrorExplainsBackendIsUnreachable', async () => {
   const api = createApi({ fetch: async () => { throw new TypeError('Failed to fetch'); }, storage: memoryStorage(), baseUrl: base });
   await assert.rejects(api.getSubmission('x'), (e) => e.status === 0 && /localhost:8080/.test(e.message));
+});
+
+test('droppedBodyIsANetworkError', async () => {
+  const fetch = async () => ({ ok: true, status: 200, text: async () => { throw new TypeError('terminated'); } });
+  await assert.rejects(createApi({ fetch, storage: memoryStorage(), baseUrl: base }).getSubmission('x'), (e) => e instanceof ApiError && e.status === 0);
+});
+
+test('logoutRemovesEverythingOursExceptTheServerAddress', () => {
+  const map = new Map([TOKEN_KEY, BASE_KEY, 'mentorlens.sub.1', 'mentorlens.draft.a@b.com', 'other'].map((k) => [k, 'v']));
+  const storage = { get length() { return map.size; }, key: (i) => [...map.keys()][i], getItem: (k) => map.get(k) ?? null, removeItem: (k) => map.delete(k) };
+  createApi({ fetch: fakeFetch([]), storage, baseUrl: base }).logout();
+  assert.deepEqual([...map.keys()], [BASE_KEY, 'other']);
+});
+
+test('storedServerAddressIsUsedOnlyOnLocalhost', () => {
+  const at = (location) => {
+    globalThis.location = location;
+    return createApi({ fetch: fakeFetch([]), storage: memoryStorage({ [BASE_KEY]: 'http://evil.example' }) }).baseUrl;
+  };
+  try {
+    assert.equal(at({ hostname: 'localhost' }), 'http://evil.example');
+    assert.equal(at({ hostname: '127.0.0.1' }), 'http://evil.example');
+    assert.equal(at({ hostname: 'mentorlens.example' }), DEFAULT_BASE);
+    assert.equal(at(undefined), DEFAULT_BASE);
+  } finally { delete globalThis.location; }
+});
+
+test('loginNeverSendsAStaleToken', async () => {
+  const sent = [];
+  const storage = new Map([['mentorlens.token', 'old']]);
+  const api = createApi({
+    storage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
+    fetch: async (url, init) => { sent.push(init.headers); return new Response(JSON.stringify({ token: 'new' }), { status: 200 }); },
+  });
+  await api.login('a@b.c', 'password1');
+  assert.equal(sent[0].Authorization, undefined);
 });

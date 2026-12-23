@@ -1,4 +1,4 @@
-import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, toast } from './ui.js';
+import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, storeSubmission, toast } from './ui.js';
 import { SAMPLE_QUESTION, SAMPLE_CODE, SAMPLE_INPUT, SAMPLE_EXPECTED } from './sample.js';
 
 const MONACO = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min';
@@ -7,6 +7,7 @@ let editor = null; // Monaco instance once loaded; the textarea is the fallback
 const CODE_MAX = 20000;
 const FIELDS = ['question', 'input-text', 'expected-text'];
 const EXAMPLE = { code: SAMPLE_CODE, question: SAMPLE_QUESTION, 'input-text': SAMPLE_INPUT, 'expected-text': SAMPLE_EXPECTED };
+const values = () => ({ code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) });
 const draftKey = () => `mentorlens.draft.${api.email() || ''}`;
 let dirty = false; // edited since the page loaded or the last successful submit
 let busy = false;
@@ -42,7 +43,7 @@ async function startEditor() {
     });
     $('editor-host').hidden = false;
     editor = monaco.editor.create($('editor-host'), {
-      value: fallback.value, language: 'python', theme: 'mentorlens', automaticLayout: true,
+      value: fallback.value, placeholder: fallback.placeholder, language: 'python', theme: 'mentorlens', automaticLayout: true,
       fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 13.5, lineHeight: 22,
       minimap: { enabled: false }, scrollBeyondLastLine: false, tabSize: 4, insertSpaces: true,
       padding: { top: 12 }, renderLineHighlight: 'all', ariaLabel: 'Your solution code',
@@ -79,7 +80,8 @@ function updateCounts() {
 
 function saveDraft() {
   clearTimeout(saveTimer);
-  storeJson(draftKey(), { code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) });
+  if (!api.email()) return; // logged out: never write code back into this browser
+  storeJson(draftKey(), values());
 }
 
 function changed() {
@@ -89,21 +91,29 @@ function changed() {
   saveTimer = setTimeout(saveDraft, 400);
 }
 
-function fill(values) {
-  for (const id of FIELDS) $(id).value = values[id];
-  $('code-fallback').value = values.code;
-  editor?.setValue(values.code);
+function fill(next) {
+  for (const id of FIELDS) $(id).value = next[id];
+  $('code-fallback').value = next.code;
+  editor?.setValue(next.code);
   updateCounts();
 }
 
 function loadExample() {
-  const current = { code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) };
+  const current = values();
   const wouldLose = Object.keys(EXAMPLE).some((k) => current[k].trim() && current[k] !== EXAMPLE[k]);
   if (wouldLose && !confirm('Replace your current draft with the Two Sum example?')) return;
   fill(EXAMPLE);
   saveDraft();
   dirty = false;
   toast('good', 'Two Sum example loaded.');
+}
+
+function clearForm() {
+  if (Object.values(values()).some((v) => v.trim()) && !confirm('Clear your code, question and test?')) return;
+  fill({ code: '', question: '', 'input-text': '', 'expected-text': '' });
+  saveDraft();
+  dirty = false;
+  $('submit-message').replaceChildren();
 }
 
 function show(kind, text, title) {
@@ -138,11 +148,11 @@ async function onSubmit(e) {
     const id = reply && (typeof reply.id === 'string' || typeof reply.id === 'number') ? String(reply.id) : '';
     if (!id) throw new Error('The server accepted the submission but did not return its id. Please try again.');
     // The result API does not return the code, so keep it in this browser for the replay panes.
-    storeJson(`mentorlens.sub.${id}`, { code: payload.code, question: payload.question, ...payload.failingTest });
+    storeSubmission(id, { code: payload.code, question: payload.question, ...payload.failingTest });
     dirty = false;
     location.assign(`result.html?id=${encodeURIComponent(id)}`);
   } catch (err) {
-    if (err.status === 429) show('warn', `${err.message} Wait for one of your submissions to finish, then try again.`, 'Too many active submissions.');
+    if (err.status === 429) show('warn', err.message, 'Submission limit reached.');
     else if (err.status === 400) show('error', err.message, 'Please check your submission.');
     else show('error', err.message || 'Something went wrong. Please try again.');
     resetButton();
@@ -159,11 +169,12 @@ if (requireAuth()) {
   renderTopBar('workspace');
   const draft = loadJson(draftKey());
   const restored = draft && Object.keys(EXAMPLE).every((k) => typeof draft[k] === 'string');
-  fill(restored ? draft : EXAMPLE);
-  if (restored && Object.keys(EXAMPLE).some((k) => draft[k] !== EXAMPLE[k])) toast('info', 'Your draft was restored.');
+  if (restored) fill(draft);
+  if (restored && Object.keys(EXAMPLE).some((k) => draft[k].trim())) toast('info', 'Your draft was restored.');
   $('submit-form').addEventListener('submit', onSubmit);
   $('submit-form').addEventListener('input', (e) => { if (!e.target.closest('#editor-host')) changed(); });
   $('load-example').addEventListener('click', loadExample);
+  $('clear-form').addEventListener('click', clearForm);
   // Capture phase, so Monaco does not take Ctrl+Enter for "insert line below".
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
@@ -172,7 +183,7 @@ if (requireAuth()) {
     $('submit-form').requestSubmit();
   }, true);
   window.addEventListener('beforeunload', (e) => {
-    if (!dirty || !code().trim()) return;
+    if (!dirty || !code().trim() || !api.email()) return;
     saveDraft();
     e.preventDefault();
     e.returnValue = '';
