@@ -28,9 +28,9 @@ uvicorn app:app --port 8000
 **Local mode is not a sandbox.** It has time and memory limits and refuses files, the network and other programs, but determined code can get around that. It only answers requests from the same computer. Never use it on a shared or public server. Without Docker and without `RUNNER_MODE=local`, `/run` answers 503 and runs nothing.
 
 ### What it supports
-- One public method in `class Solution`. Helper methods start with `_`, or the names in the test input decide which method is meant.
-- Input as `nums = [1,2], k = 3` or as one value per line, in JSON or Python form.
-- `ListNode` and `TreeNode`, given as lists, when the method has type hints.
+- One public method in `class Solution`, or one plain function without a class. Helper methods start with `_`, or the names in the test input decide which method is meant.
+- Input as `nums = [1,2], k = 3` or as one value per line, in JSON or Python form. `Input:`, a pasted `Output:` line and curly quotes are fine.
+- `ListNode` and `TreeNode`, given as lists. The type comes from the hints, from `:type head: ListNode` comments, or from use such as `head.next`.
 - Methods that change their first argument and return nothing: that argument is the output.
 - The names LeetCode provides (`List`, `deque`, `heappush`, `cache` and so on).
 
