@@ -42,6 +42,7 @@ class KeyTestLimitTest {
 
     @Test
     void thirtyFirstTestAcrossStudentsIs429() throws Exception {
+        when(providers.pickModel(any(), any())).thenReturn("m1");
         when(providers.complete(any(), any())).thenReturn("ok");
         for (int s = 0; s < 6; s++) {
             String auth = studentWithKey();

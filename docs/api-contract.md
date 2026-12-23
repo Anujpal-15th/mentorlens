@@ -158,7 +158,7 @@ All four need a login. A student with a saved key has their AI feedback made wit
 `PUT /api/me/ai-key`
 
 ```json
-{ "provider": "ANTHROPIC", "model": "claude-opus-5-6", "apiKey": "..." }
+{ "provider": "ANTHROPIC", "apiKey": "..." }
 ```
 
 Response: HTTP 200 with the `ai` object.
@@ -168,8 +168,9 @@ Response: HTTP 200 with the `ai` object.
 ```
 
 - `provider` is one of `GEMINI`, `OPENAI`, `ANTHROPIC`, `OPENROUTER`.
-- `apiKey` is 10 to 300 printable ASCII characters with no whitespace. It may be left out when a readable key for the same provider is already saved, for example to change only the model. Otherwise leaving it out gives `400`.
-- `model` is at most 100 characters of letters, digits and `. _ : / -`. It is required for `OPENAI` and `OPENROUTER`. When left out or empty, `GEMINI` uses `gemini-flash-latest` and `ANTHROPIC` uses `claude-opus-5-6`.
+- `apiKey` is 10 to 300 printable ASCII characters with no whitespace.
+- The server asks the provider which models the key may use, picks one and returns it as `model`. A key that the provider refuses gives `400` and is not saved. When the provider cannot be reached, the key is saved with `"model": null` and the model is picked on first use.
+- At most 5 saves a minute per student and 30 a minute across all students, then HTTP 429.
 - Anything else is HTTP 400 with `{ "error": "message" }`.
 
 `DELETE /api/me/ai-key`

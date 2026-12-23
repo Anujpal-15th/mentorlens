@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -37,9 +38,7 @@ class MeController {
             @NotNull(message = "is required")
             @Pattern(regexp = "GEMINI|OPENAI|ANTHROPIC|OPENROUTER",
                     message = "must be GEMINI, OPENAI, ANTHROPIC or OPENROUTER") String provider,
-            @Pattern(regexp = "[A-Za-z0-9._:/-]{0,100}",
-                    message = "must be at most 100 letters, digits or . _ : / -") String model,
-            // may be left out to keep the saved key, when only the model changes
+            @NotNull(message = "is required")
             @Pattern(regexp = "[\\x21-\\x7E]{10,300}",
                     message = "must be 10 to 300 characters with no spaces") String apiKey) {
         @Override
@@ -52,6 +51,9 @@ class MeController {
     private final KeyCrypto crypto;
     private final AiProviders providers;
     private final FixedWindow<UUID> tests = new FixedWindow<>(TESTS_PER_MINUTE, System::currentTimeMillis);
+    // saving asks the provider too, so it needs the same limits: otherwise it could be used to check stolen keys
+    private final FixedWindow<UUID> saves = new FixedWindow<>(TESTS_PER_MINUTE, System::currentTimeMillis);
+    private final FixedWindow<String> allSaves = new FixedWindow<>(ALL_TESTS_PER_MINUTE, System::currentTimeMillis);
     private final FixedWindow<String> allTests = new FixedWindow<>(ALL_TESTS_PER_MINUTE, System::currentTimeMillis);
 
     MeController(UserRepository users, KeyCrypto crypto, AiProviders providers) {
@@ -72,20 +74,35 @@ class MeController {
     @PutMapping("/ai-key")
     Map<String, Object> save(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody KeyRequest r) {
         AiProvider provider = AiProvider.valueOf(r.provider());
-        String model = r.model() == null || r.model().isEmpty() ? provider.defaultModel : r.model();
-        if (model == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "model is required for this provider");
-        }
         User u = user(jwt);
-        if (r.apiKey() != null) {
-            u.setAiKey(provider, model, crypto.encrypt(r.apiKey(), u.id), r.apiKey().substring(r.apiKey().length() - 4));
-        } else if (u.aiProvider == provider && readable(u)) { // never hand a key to another provider
-            u.setAiKey(provider, model, u.aiKeyCipher, u.aiKeyHint);
-        } else {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "apiKey is required: there is no readable saved key for this provider");
-        }
+        if (!saves.allow(u.id) || !allSaves.allow("all")) throw tooManyTests();
+        u.setAiKey(provider, pickModel(provider, r.apiKey()), crypto.encrypt(r.apiKey(), u.id),
+                r.apiKey().substring(r.apiKey().length() - 4));
         return ai(users.save(u));
+    }
+
+    /** Null when the provider cannot be reached: the key is saved, and the model is picked on first use. */
+    private String pickModel(AiProvider provider, String apiKey) {
+        String model;
+        try {
+            model = providers.pickModel(provider, apiKey);
+        } catch (HttpClientErrorException e) {
+            throw switch (e.getStatusCode().value()) { // the status only: the body can quote part of the key
+                case 400, 401 -> refused("The provider rejected this key. Check the key and the provider you chose.");
+                case 403 -> refused("The provider does not let this key list its models. Allow that, or create a new key.");
+                default -> e.getStatusCode().value() == 429
+                        ? refused("The provider says this key is over its limit. Try again later.")
+                        : refused("The provider refused this key (HTTP " + e.getStatusCode().value() + ").");
+            };
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (model == null) throw refused("This key has no suitable text model. Try another provider or key.");
+        return model;
+    }
+
+    private static ResponseStatusException refused(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
     @DeleteMapping("/ai-key")
@@ -126,7 +143,7 @@ class MeController {
 
     private static String reason(int status) {
         return switch (status) {
-            case 400 -> "the request was rejected; check the key and the model name";
+            case 400 -> "the request was rejected; check the key";
             case 401 -> "the key was rejected";
             case 402 -> "the account has no credit";
             case 403 -> "the key is not allowed to do this";
@@ -141,7 +158,7 @@ class MeController {
     }
 
     private static ResponseStatusException tooManyTests() {
-        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many tests. Wait a minute and try again.");
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many tries. Wait a minute and try again.");
     }
 
     private Map<String, Object> ai(User u) {
