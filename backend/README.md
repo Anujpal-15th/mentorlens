@@ -63,7 +63,8 @@ Submissions end as `FAILED` until the runner service has its `POST /run` endpoin
 | `DB_PASSWORD` | empty | Database password. |
 | `JWT_SECRET` | none, **required** | Signs login tokens. At least 32 bytes, or startup fails. |
 | `AI_API_KEY` | none | Key for the Gemini API. Without it, results have no AI feedback and startup logs a warning. |
-| `AI_GLOBAL_DAILY_LIMIT` | `300` | AI calls a day across all students. |
+| `AI_GLOBAL_DAILY_LIMIT` | `300` | AI calls a day on the server's key, across all students. Students using their own key are not counted. |
+| `AI_KEY_SECRET` | derived from `JWT_SECRET` | Encrypts the API keys students save. Without it, changing `JWT_SECRET` makes saved keys unreadable. |
 | `app.ai.model` (or `APP_AI_MODEL`) | `gemini-flash-latest` | AI model name. |
 | `app.runner.url` (or `APP_RUNNER_URL`) | `http://localhost:8000` | Address of the runner service. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact origins allowed to call the API. A wildcard stops startup. |

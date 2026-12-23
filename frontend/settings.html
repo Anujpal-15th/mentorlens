@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · MentorLens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.4'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script type="module" src="js/settings.js"></script>
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+  <main class="page settings-page">
+    <div class="page-head">
+      <div>
+        <h1>Settings</h1>
+        <p>Your account and the AI that writes your explanations and hints.</p>
+      </div>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="account-title">
+        <div class="card-head"><h2 id="account-title">Account</h2></div>
+        <div class="card-body field">
+          <span class="label">Email</span>
+          <span class="account-value" id="account-email"></span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="ai-title">
+        <div class="card-head"><h2 id="ai-title">AI provider</h2></div>
+        <div class="card-body stack">
+          <div id="load-status"></div>
+          <form id="ai-form" class="stack" method="post" novalidate hidden>
+            <p id="saved-line" class="saved-line" role="status"></p>
+            <div class="field">
+              <label for="provider">Provider</label>
+              <select class="input" id="provider" aria-describedby="provider-error"></select>
+              <span class="field-error" id="provider-error" role="alert"></span>
+            </div>
+            <div class="field">
+              <label for="model">Model</label>
+              <input class="input mono" id="model" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="model-help model-error">
+              <span class="help" id="model-help"></span>
+              <span class="field-error" id="model-error" role="alert"></span>
+            </div>
+            <div class="field">
+              <label for="api-key">API key</label>
+              <div class="pw-wrap">
+                <input class="input mono" id="api-key" type="password" required autocomplete="new-password" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-describedby="key-help api-key-error">
+                <button class="btn btn-ghost btn-sm pw-toggle" id="key-toggle" type="button" aria-label="Show API key" aria-controls="api-key">Show</button>
+              </div>
+              <span class="help" id="key-help">A saved key is never shown again. Saving replaces it.</span>
+              <span class="field-error" id="api-key-error" role="alert"></span>
+            </div>
+            <div id="form-message" aria-live="polite"></div>
+            <div class="row">
+              <button class="btn btn-primary" id="save-btn" type="submit">Save</button>
+              <button class="btn" id="test-btn" type="button" aria-describedby="test-help" hidden>Test key</button>
+              <button class="btn" id="remove-btn" type="button" hidden>Remove key</button>
+            </div>
+            <span class="kbd-hint" id="test-help" hidden>Test key checks the saved key, not what is typed above.</span>
+          </form>
+          <p class="ai-notice" role="note">Your key is stored encrypted, used only for your own submissions, and sent only to the provider you choose, together with your code, question and test. Without your own key, the server’s Google Gemini key is used.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

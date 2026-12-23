@@ -135,6 +135,55 @@ The result already shows level 1, so the first call returns level 2. Each call m
 
 Returns HTTP 404 with `{ "error": "message" }` when the submission does not exist, belongs to another student, is not `DONE`, or has no checked AI reply.
 
+### Your settings and your own AI key
+
+All four need a login. A student with a saved key has their AI feedback made with that provider, model and key; the global daily limit does not apply to them, and the limit of 20 a day per student still does. Without a saved key the server's key is used. The key is stored encrypted and is never returned.
+
+`GET /api/me`
+
+```json
+{ "email": "a@b.com", "ai": { "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2" } }
+```
+
+`ai` is `null` when no key is saved. `hint` is the last 4 characters of the key.
+
+`PUT /api/me/ai-key`
+
+```json
+{ "provider": "ANTHROPIC", "model": "claude-opus-5-6", "apiKey": "..." }
+```
+
+Response: HTTP 200 with the `ai` object.
+
+```json
+{ "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2" }
+```
+
+- `provider` is one of `GEMINI`, `OPENAI`, `ANTHROPIC`, `OPENROUTER`.
+- `apiKey` is 10 to 300 printable ASCII characters with no whitespace.
+- `model` is at most 100 characters of letters, digits and `. _ : / -`. It is required for `OPENAI` and `OPENROUTER`. When left out or empty, `GEMINI` uses `gemini-flash-latest` and `ANTHROPIC` uses `claude-opus-5-6`.
+- Anything else is HTTP 400 with `{ "error": "message" }`.
+
+`DELETE /api/me/ai-key`
+
+Removes the saved key. Response: HTTP 204 with no body, also when none was saved.
+
+`POST /api/me/ai-key/test`
+
+No body. Makes one small call with the saved key. Response: HTTP 200 with
+
+```json
+{ "ok": true }
+```
+
+or
+
+```json
+{ "ok": false, "message": "HTTP 401: the key was rejected" }
+```
+
+HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a minute per student, then HTTP 429 with `{ "error": "message" }`.
+
 ### Get progress
 
 **Not built yet (Task 15).** The format below is the agreed plan.
@@ -156,12 +205,12 @@ Returns HTTP 404 with `{ "error": "message" }` when the submission does not exis
 | --- | --- |
 | Invalid input, such as empty code, an unknown language, a NUL character in a text field, or a malformed body | HTTP 400 with `{ "error": "message" }` |
 | No token, or an invalid one | HTTP 401 with `{ "error": "message" }` |
-| Valid token for a user that does not exist | `POST /api/submissions`: HTTP 401 with `{ "error": "message" }`. `GET` on a submission or its hints: HTTP 404 with `{ "error": "message" }` |
+| Valid token for a user that does not exist | `POST /api/submissions` and `/api/me`: HTTP 401 with `{ "error": "message" }`. `GET` on a submission or its hints: HTTP 404 with `{ "error": "message" }` |
 | Submission id does not exist or belongs to another student | HTTP 404 with `{ "error": "message" }` |
 | Wrong HTTP method | HTTP 405 with `{ "error": "message" }` |
 | Request body over 256 KB | HTTP 413 with `{ "error": "message" }` |
 | `Content-Type` is not JSON | HTTP 415 with `{ "error": "message" }` |
-| A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too) | HTTP 429 with `{ "error": "message" }` |
+| A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too), or more than 5 key tests in a minute | HTTP 429 with `{ "error": "message" }` |
 | Unexpected server error | HTTP 500 with `{ "error": "message" }` |
 | The runner failed while processing | The check call returns `status` `FAILED` with `error` set. Not an HTTP error. |
 | Only the AI failed | The real result and trace, with `explanation` set to `null` |

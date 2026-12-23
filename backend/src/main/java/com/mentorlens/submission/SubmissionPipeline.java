@@ -2,6 +2,9 @@ package com.mentorlens.submission;
 
 import com.mentorlens.ai.AiClient;
 import com.mentorlens.ai.AiFeedback;
+import com.mentorlens.ai.AiKey;
+import com.mentorlens.ai.KeyCrypto;
+import com.mentorlens.auth.User;
 import com.mentorlens.compare.RunComparer;
 import com.mentorlens.runner.RunResult;
 import com.mentorlens.runner.RunnerClient;
@@ -12,6 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -25,6 +30,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class SubmissionPipeline {
     static final int DAILY_AI_LIMIT = 20;
+    private static final Logger log = LoggerFactory.getLogger(SubmissionPipeline.class);
     private static final double TOLERANCE = 1e-5;
     // the first def that is not a dunder such as __init__
     private static final Pattern METHOD = Pattern.compile("\\bdef\\s+(?!__)(\\w+)\\s*\\(", Pattern.UNICODE_CHARACTER_CLASS);
@@ -41,15 +47,17 @@ public class SubmissionPipeline {
     private final SubmissionRepository submissions;
     private final RunnerClient runner;
     private final AiClient ai;
+    private final KeyCrypto crypto;
     private final RunComparer comparer = new RunComparer();
     private int globalDailyLimit;
 
-    SubmissionPipeline(SubmissionRepository submissions, RunnerClient runner, AiClient ai,
+    SubmissionPipeline(SubmissionRepository submissions, RunnerClient runner, AiClient ai, KeyCrypto crypto,
                        @Value("${app.ai.global-daily-limit:300}") int globalDailyLimit) {
         this.globalDailyLimit = globalDailyLimit;
         this.submissions = submissions;
         this.runner = runner;
         this.ai = ai;
+        this.crypto = crypto;
     }
 
     public void process(UUID id) {
@@ -60,11 +68,16 @@ public class SubmissionPipeline {
         boolean passed = isCorrect(run, expected);
         ObjectNode result = realRun(run, passed, expected);
 
-        if (!passed && !"UNSUPPORTED".equals(run.outcome()) && underDailyLimit(id)) {
+        boolean wantsAi = !passed && !"UNSUPPORTED".equals(run.outcome());
+        AiKey own = wantsAi ? ownKey(id) : null;
+        if (wantsAi && underDailyLimit(id, own != null)) {
             // saved before the call so a crash or a concurrent worker still sees this use
             s.setAiUsedAt(Instant.now());
+            s.setOwnKey(own != null);
             submissions.save(s);
-            Optional<AiFeedback> reply = ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run);
+            Optional<AiFeedback> reply = own == null
+                    ? ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run)
+                    : ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run, own);
             if (reply.isPresent()) {
                 AiFeedback fb = reply.get();
                 RunResult correct = keepsMethod(s.getCode(), fb.correctCode())
@@ -120,11 +133,23 @@ public class SubmissionPipeline {
         return names;
     }
 
+    /** The student's saved key, or null to use the server's. */
+    private AiKey ownKey(UUID id) {
+        User u = submissions.findOwner(id);
+        if (u.getAiKeyCipher() == null) return null;
+        try {
+            return new AiKey(u.getAiProvider(), u.getAiModel(), crypto.decrypt(u.getAiKeyCipher()));
+        } catch (RuntimeException e) {
+            log.warn("A saved AI key cannot be read; using the server key");
+            return null;
+        }
+    }
+
     // ponytail: check-then-call, so concurrent workers may overshoot by up to 3; a lock if cost matters
-    private boolean underDailyLimit(UUID id) {
+    private boolean underDailyLimit(UUID id, boolean ownKey) {
         Instant today = Instant.now().truncatedTo(ChronoUnit.DAYS);
         return submissions.countAiUsesBySameStudent(id, today) < DAILY_AI_LIMIT
-            && submissions.countByAiUsedAtGreaterThanEqualAndIdNot(today, id) < globalDailyLimit;
+            && (ownKey || submissions.countServerKeyAiUses(today, id) < globalDailyLimit);
     }
 
     private static JsonNode parseExpected(String text) {

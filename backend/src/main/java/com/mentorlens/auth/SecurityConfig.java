@@ -65,13 +65,19 @@ class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsSource() {
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // first match wins: only the settings endpoints take PUT and DELETE
+        source.registerCorsConfiguration("/api/me/**", cors("GET", "POST", "PUT", "DELETE"));
+        source.registerCorsConfiguration("/**", cors("GET", "POST"));
+        return source;
+    }
+
+    private CorsConfiguration cors(String... methods) {
         CorsConfiguration c = new CorsConfiguration();
         c.setAllowedOrigins(allowedOrigins);
         c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        c.setAllowedMethods(List.of("GET", "POST"));
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", c);
-        return source;
+        c.setAllowedMethods(List.of(methods));
+        return c;
     }
 
     @Bean
