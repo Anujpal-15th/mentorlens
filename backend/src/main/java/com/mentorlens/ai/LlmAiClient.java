@@ -7,6 +7,8 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,7 +23,8 @@ public class LlmAiClient implements AiClient {
     /** Cap on run-derived sections only; question, code and test text are never truncated. */
     static final int MAX_RUN_TEXT = 2000;
     private static final Logger log = LoggerFactory.getLogger(LlmAiClient.class);
-    private static final String INSTRUCTIONS = load();
+    private static final String INSTRUCTIONS = load("prompts/feedback.txt");
+    private static final String TEST_INSTRUCTIONS = load("prompts/tests.txt");
 
     private final AiProviders providers;
     private final AiKey server;
@@ -51,13 +54,30 @@ public class LlmAiClient implements AiClient {
             log.warn("AI_API_KEY is not set; AI feedback disabled");
             return Optional.empty();
         }
-        // one retry, only on an invalid reply; an API failure throws at once
+        return ask(key, () -> buildPrompt(question, code, inputText, expectedText, run),
+                reply -> AiFeedbackParser.parse(reply, (int) code.lines().count()));
+    }
+
+    @Override
+    public boolean hasServerKey() {
+        return server.apiKey() != null && !server.apiKey().isBlank();
+    }
+
+    @Override
+    public Optional<AiTests> writeTests(String question, String code, AiKey key) {
+        StringBuilder sb = new StringBuilder(TEST_INSTRUCTIONS).append('\n');
+        section(sb, "QUESTION", question == null || question.isBlank() ? "(not given)" : question, false);
+        section(sb, "STUDENT_CODE", code, false);
+        return ask(key == null ? server : key, sb::toString, AiFeedbackParser::parseTests);
+    }
+
+    /** One retry, only on an invalid reply; an API failure throws at once. */
+    private <T> Optional<T> ask(AiKey key, Supplier<String> writePrompt, Function<String, Optional<T>> parse) {
         try {
-            String prompt = buildPrompt(question, code, inputText, expectedText, run);
-            int lines = (int) code.lines().count();
+            String prompt = writePrompt.get();
             for (int attempt = 0; attempt < 2; attempt++) {
-                Optional<AiFeedback> fb = AiFeedbackParser.parse(providers.complete(key, prompt), lines);
-                if (fb.isPresent()) return fb;
+                Optional<T> parsed = parse.apply(providers.complete(key, prompt));
+                if (parsed.isPresent()) return parsed;
             }
         } catch (RuntimeException e) {
             // never log the message, body, prompt or key
@@ -112,8 +132,8 @@ public class LlmAiClient implements AiClient {
         sb.append("<<<").append(name).append(">>>\n").append(s).append("\n<<<END_").append(name).append(">>>\n");
     }
 
-    private static String load() {
-        try (var in = new ClassPathResource("prompts/feedback.txt").getInputStream()) {
+    private static String load(String file) {
+        try (var in = new ClassPathResource(file).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

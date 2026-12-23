@@ -49,6 +49,23 @@ public class AiFeedbackParser {
         }
     }
 
+    /** The reply to prompts/tests.txt, or empty. */
+    static Optional<AiTests> parseTests(String text) {
+        try {
+            JsonNode root = findReply(text);
+            String question = str(root.get("question")), correctCode = str(root.get("correctCode"));
+            List<String> inputs = new ArrayList<>();
+            for (JsonNode n : root.path("inputs")) {
+                String s = str(n);
+                if (s != null) inputs.add(s);
+            }
+            return anyNull(question, correctCode) || inputs.isEmpty() ? Optional.empty()
+                    : Optional.of(new AiTests(question, inputs, correctCode));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
     private static boolean anyNull(String... v) {
         for (String s : v) if (s == null) return true;
         return false;

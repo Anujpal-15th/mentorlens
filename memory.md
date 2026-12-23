@@ -190,6 +190,11 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **Input it accepts:** also plain functions, `:type` comments instead of hints, curly quotes and a pasted `Output:` line.
 - **Tests:** runner 78, plus one Docker test.
 
+## AI fills in the question and test (23 Dec, branch `anuj-ai-fill-test`)
+- Students can paste only their code. `POST /api/tests` has the AI work out the question, suggest 6 inputs and write a solution. The server runs that solution for the expected outputs and returns the first test the student's code really fails.
+- The solution is never returned. Anything the student typed is kept. Limits: 3 a minute and 20 a day per student, 100 a day on the server's key.
+- Prompt: `prompts/tests.txt`. Not tried with a real AI key yet.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.

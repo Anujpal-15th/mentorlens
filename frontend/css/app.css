@@ -146,7 +146,7 @@ main { scroll-margin-top: calc(var(--topbar-h) + var(--space-1)); }
 /* ---------- Forms ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label, .label { font-size: var(--text-sm); font-weight: 600; color: var(--ink-2); }
-.field .help { font-size: var(--text-sm); color: var(--muted); }
+.field .help, p.help { font-size: var(--text-sm); color: var(--muted); }
 .input, textarea.input {
   width: 100%; font: inherit; color: var(--ink);
   background: var(--surface); border: 1px solid #858d9c; border-radius: var(--radius-sm);

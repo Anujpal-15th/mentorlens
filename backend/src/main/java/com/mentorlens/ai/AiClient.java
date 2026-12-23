@@ -14,4 +14,10 @@ public interface AiClient {
      */
     Optional<AiFeedback> review(String question, String code, String inputText, String expectedText, RunResult run,
                                 AiKey key);
+
+    /** False when only students with their own key can use the AI. */
+    boolean hasServerKey();
+
+    /** Works out the question and inputs to try. A null key means the server's key. Throws AiCallException. */
+    Optional<AiTests> writeTests(String question, String code, AiKey key);
 }

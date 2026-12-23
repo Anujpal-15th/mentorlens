@@ -89,6 +89,7 @@ export function createApi({
     baseUrl: base,
     login: (email, password) => authenticate('/api/auth/login', { email, password }),
     register: (email, password, consent) => authenticate('/api/auth/register', { email, password, consent }),
+    findTest: (code, question, inputText) => request('POST', '/api/tests', { code, question, inputText }),
     submit: (payload) => request('POST', '/api/submissions', payload),
     listSubmissions: () => request('GET', '/api/submissions'),
     getSubmission: (id) => request('GET', `/api/submissions/${encodeURIComponent(id)}`),
