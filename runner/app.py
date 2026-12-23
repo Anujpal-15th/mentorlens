@@ -1,4 +1,4 @@
-"""Analysis Service: a small FastAPI app that checks submitted code.
+"""Analysis Service: a small FastAPI app that checks submitted code and runs it (sandbox.py).
 
 Run locally (from this folder):
     uvicorn app:app --reload
@@ -9,10 +9,11 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 import pylint_script
+import sandbox
 
 logger = logging.getLogger("analysis-service")
 
@@ -134,3 +135,24 @@ def analyze(request: AnalyzeRequest) -> AnalyzeResponse:
         logger.exception("Analysis failed")
         raise HTTPException(status_code=500, detail="Analysis failed.") from None
     return AnalyzeResponse(summary=build_summary(issues), issues=issues)
+
+
+# --------------------------------------------------------------------------
+# Running code. The reply format is `POST /run` in docs/api-contract.md.
+# --------------------------------------------------------------------------
+class RunRequest(AnalyzeRequest):
+    inputText: str = Field("", max_length=20_000)
+
+
+@app.post("/run")
+def run(request: RunRequest, http: Request) -> dict:
+    if request.language.strip().lower() != "python":
+        raise HTTPException(status_code=400, detail="Unsupported language. Supported: python.")
+    # Local mode has no real sandbox, so only programs on this computer may use it.
+    if sandbox.mode() == "local" and (http.client is None or http.client.host not in ("127.0.0.1", "::1")):
+        raise HTTPException(status_code=403, detail="Local mode only answers this computer.")
+    try:
+        return sandbox.run(request.code, request.inputText)
+    except sandbox.Unavailable as e:
+        logger.error("Cannot run code: %s", e)
+        raise HTTPException(status_code=503, detail=str(e)) from None

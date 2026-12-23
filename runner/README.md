@@ -2,23 +2,42 @@
 
 Owner: Aryan
 
-## Responsibilities
-- Take a bare `Solution` class and add the hidden parts: imports, driver, input conversion and helper types
-- Run the code in a Docker sandbox with no network, plus time and memory limits
-- Record each step with `sys.settrace`: line, variables and event
-- Return the output and steps to the backend as JSON
-- Queue runs and limit how many run at once
+## Running code: `POST /run`
+Runs a student's `Solution` class on one test and returns every step. The format is in `docs/api-contract.md`.
 
-The request and response format is in `docs/api-contract.md`.
+| File | What it does |
+| --- | --- |
+| `harness.py` | Reads the method and the test input, runs the code with `sys.settrace`, records each step, prints the reply. Standard library only |
+| `sandbox.py` | Starts `harness.py` in a new process or container for each run, and stops it when it takes too long |
+| `app.py` | The web service |
+| `Dockerfile` | The image for the real sandbox |
 
-## Build first
-A plain script, with no web service or Docker yet, that runs `tests/samples/two_sum_sorted_wrong_pointer.py` and prints its steps as JSON.
+### Start it
+With Docker, the real sandbox (the default):
+```
+docker build -t mentorlens-runner runner
+cd runner
+uvicorn app:app --port 8000
+```
+Without Docker, for a demo on your own computer with your own code:
+```powershell
+cd runner
+$env:RUNNER_MODE = "local"
+uvicorn app:app --port 8000
+```
+**Local mode is not a sandbox.** It has time and memory limits and refuses files, the network and other programs, but determined code can get around that. It only answers requests from the same computer. Never use it on a shared or public server. Without Docker and without `RUNNER_MODE=local`, `/run` answers 503 and runs nothing.
 
-Then add these in order:
-1. Limits on steps and time, so endless loops stop
-2. The Docker sandbox
-3. The web service
-4. The queue
+### What it supports
+- One public method in `class Solution`. Helper methods start with `_`, or the names in the test input decide which method is meant.
+- Input as `nums = [1,2], k = 3` or as one value per line, in JSON or Python form.
+- `ListNode` and `TreeNode`, given as lists, when the method has type hints.
+- Methods that change their first argument and return nothing: that argument is the output.
+- The names LeetCode provides (`List`, `deque`, `heappush`, `cache` and so on).
+
+Not yet: design questions with several calls, and problems that need `input()`. These return `UNSUPPORTED` with a reason.
+
+### Limits
+5 seconds, 5,000 steps, 512 MB (256 MB in Docker), 4 runs at once. In steps, long lists keep 200 items and long text 2,000 characters; the output is never shortened. One built-in call that never ends, such as `sum(range(10**12))`, is stopped without its steps.
 
 ## Analysis Service (FastAPI)
 
@@ -106,4 +125,4 @@ pip install -r requirements.txt
 Put your scripts in this folder. The service runs on port 8000 (backend uses 8080).
 
 ## Safety
-Never run submitted code outside the sandbox on any shared or public server.
+Never run submitted code outside the Docker sandbox on any shared or public server.
