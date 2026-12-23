@@ -41,3 +41,24 @@ Requested by Anuj. Wave 1 is the frontend, wave 2 the backend. Each agent owns i
   - `countUp` was unused, so it is deleted.
 - **Tests:** frontend 62 → 77.
 - **Not checked:** Firefox and Safari, a screen reader, and reduced motion in a real browser.
+
+## Wave 2: backend brief (every backend agent)
+- Refine, do not rewrite. "No change needed" is a good answer when the code is right.
+- Look for real defects first, then clarity, then missing tests. Every behaviour change needs a test.
+- No new dependencies. Do not change a public signature or an API field that another agent uses.
+- Your copy of the project is private. Run Maven only through `bash <scratchpad>/check.sh`, which allows one build at a time because the machine has little free memory.
+
+**Contract change:** `GET /api/submissions/{id}` gains `"stage"`: `"RUNNING_CODE"`, `"WRITING_FEEDBACK"` or `"COMPARING"` while the status is RUNNING, otherwise `null`. The `stage` field already exists on `Submission`.
+
+| # | Agent | Owns (with their tests) |
+|---|-------|------|
+| 1 | Pipeline | SubmissionPipeline, Score, PipelineException, Submission |
+| 2 | Queue | SubmissionQueue, BackendApplication |
+| 3 | History | SubmissionController, HintController, SubmissionRepository |
+| 4 | AI feedback | LlmAiClient, AiFeedback, AiFeedbackParser, AiClient, AiCallException, prompts/feedback.txt |
+| 5 | Providers | AiProviders, AiProvider, AiKey, KeyCrypto |
+| 6 | Login | AuthController, User, UserRepository, PilotGroup |
+| 7 | Settings API | MeController, FixedWindow |
+| 8 | Comparison | RunComparer, Step, FirstDifference |
+| 9 | Runner client | HttpRunnerClient, RunResult, RunnerClient |
+| 10 | Platform | ApiExceptionHandler, HealthController, NoNul, SecurityConfig, BodyLimitFilter, AuthRateLimitFilter, application.properties, docs/api-contract.md, backend/README.md |
