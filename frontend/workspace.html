@@ -37,27 +37,28 @@
         </div>
         <div id="editor-host" class="editor-host" hidden></div>
         <label class="sr-only" for="code-fallback">Your solution code</label>
-        <textarea id="code-fallback" class="editor-fallback" spellcheck="false" maxlength="20000" autocapitalize="off" autocomplete="off"
+        <textarea id="code-fallback" class="editor-fallback" aria-describedby="tab-hint submit-message" spellcheck="false" maxlength="20000" autocapitalize="off" autocomplete="off"
           placeholder="class Solution:&#10;&#160;&#160;&#160;&#160;def yourMethod(self, ...):&#10;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;..."></textarea>
         <span class="counter editor-counter" id="code-count" hidden></span>
+        <div class="card-body field"><span class="help" id="tab-hint">Press Ctrl+M (Ctrl+Shift+M on Mac) to let Tab move focus out of the editor.</span></div>
       </section>
 
       <section class="card" aria-label="Question and failing test">
         <div class="card-body stack">
           <div class="field">
             <label for="question">Question</label>
-            <textarea class="input" id="question" rows="4" maxlength="5000" required placeholder="Paste the problem statement, e.g. Given a sorted array, return the positions of two numbers that add up to target."></textarea>
+            <textarea class="input" id="question" aria-describedby="submit-message" rows="4" maxlength="5000" required placeholder="Paste the problem statement, e.g. Given a sorted array, return the positions of two numbers that add up to target."></textarea>
             <span class="counter" id="question-count" hidden></span>
           </div>
           <div class="field">
             <label for="input-text">Failing test input</label>
-            <textarea class="input mono" id="input-text" rows="2" maxlength="5000" required placeholder="e.g. numbers = [2,7,11,15], target = 9"></textarea>
-            <span class="help">Paste it exactly as the platform shows it, for example <code>numbers = [2,7,11,15], target = 9</code>.</span>
+            <textarea class="input mono" id="input-text" aria-describedby="input-text-help submit-message" rows="2" maxlength="5000" required placeholder="e.g. numbers = [2,7,11,15], target = 9"></textarea>
+            <span class="help" id="input-text-help">Paste it exactly as the platform shows it, for example <code>numbers = [2,7,11,15], target = 9</code>.</span>
             <span class="counter" id="input-text-count" hidden></span>
           </div>
           <div class="field">
             <label for="expected-text">Expected output</label>
-            <input class="input mono" id="expected-text" maxlength="5000" required placeholder="e.g. [1,2]">
+            <input class="input mono" id="expected-text" aria-describedby="submit-message" maxlength="5000" required placeholder="e.g. [1,2]">
             <span class="counter" id="expected-text-count" hidden></span>
           </div>
           <div class="ai-notice" role="note">

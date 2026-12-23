@@ -117,7 +117,7 @@ function renderVerdict() {
     el('div', {},
       el('div', { class: 'verdict-title' },
         el('div', { class: `verdict-icon ${v.verdict.tone}` }, icon(v.passed ? 'check' : 'x')),
-        el('h1', { id: 'verdict-title' }, v.verdict.title)),
+        el('h1', { id: 'verdict-title', tabindex: '-1' }, v.verdict.title)),
       S.meta?.question ? el('p', { class: 'verdict-question' }, S.meta.question) : null,
       el('div', { class: 'outputs' },
         el('div', { class: `output-box${v.passed ? '' : ' mismatch'}` }, el('span', { class: 'label' }, 'Your output'), el('span', { class: 'mono' }, v.yourOutput)),
@@ -261,8 +261,10 @@ function render() {
   sc.value = String(c.index);
   sc.style.setProperty('--pct', `${c.total > 1 ? (c.index / (c.total - 1)) * 100 : 0}%`);
   sc.setAttribute('aria-valuetext', `Step ${c.step} of ${c.total}`);
+  const focused = document.activeElement;
   $('btn-first').disabled = $('btn-back').disabled = c.isFirst;
   $('btn-next').disabled = $('btn-last').disabled = c.isLast;
+  if (focused?.disabled && focused.closest('#replay')) sc.focus({ preventScroll: true });
   $('btn-jump').classList.toggle('btn-primary', !c.atDifference);
   for (const p of S.panes) renderPane(p, c);
   const callout = $('callout');
@@ -313,7 +315,7 @@ function wireControls() {
     render(); // the cursor can only be measured once the pane is visible
   });
   matchMedia('(max-width: 640px)').addEventListener('change', render);
-  document.addEventListener('keydown', (e) => {
+  $('replay').addEventListener('keydown', (e) => { // shortcuts only while focus is inside the replay
     const t = e.target;
     if (e.altKey || e.ctrlKey || e.metaKey || t.closest?.('input, textarea, select, [contenteditable]')) return;
     if ([' ', 'Home', 'End'].includes(e.key) && t.closest?.('button, a')) return;
@@ -393,6 +395,10 @@ function renderExplanation(body) {
     for (const [, title, text] of parts.slice(list.childElementCount, S.revealed)) {
       list.append(el('div', { class: 'explain-item' }, el('h3', {}, title), el('p', {}, text)));
     }
+    if (S.revealed >= 3 && document.activeElement === more) {
+      list.lastElementChild.setAttribute('tabindex', '-1');
+      list.lastElementChild.focus();
+    }
     more.hidden = S.revealed >= 3;
     more.textContent = S.revealed === 1 ? 'Show where' : 'Show why';
   }
@@ -457,15 +463,15 @@ function paintHints() {
   S.hintsPainted = true;
   const next = top + 1;
   const again = top >= 4 && !S.correctCode; // level 4 repeats, so the code can be fetched again
-  const button = el('button', {
-    class: `btn ${top < 4 || again ? 'btn-primary' : ''} btn-block`, type: 'button',
-    disabled: S.hintBusy || (top >= 4 && !again) ? true : null, onclick: requestHint,
-  }, S.hintBusy ? [el('span', { class: 'spinner' }), 'Loading hint'] : again ? 'Show the correct version again' : top >= 4 ? 'All hints shown' : `Show hint ${next} · ${HINT_NAMES[next - 1]}`);
+  // The button stays in the page and is only aria-disabled, so keyboard focus is never lost.
+  const [errorHost, button, tip] = foot.children;
+  button.className = `btn ${top < 4 || again ? 'btn-primary' : ''} btn-block`;
+  button.setAttribute('aria-disabled', String(S.hintBusy || (top >= 4 && !again)));
+  button.replaceChildren(...(S.hintBusy ? [el('span', { class: 'spinner' }), 'Loading hint']
+    : [again ? 'Show the correct version again' : top >= 4 ? 'All hints shown' : `Show hint ${next} · ${HINT_NAMES[next - 1]}`]));
   ladderHost.replaceChildren(ladder);
-  foot.replaceChildren(...[
-    S.hintError && el('div', { style: { marginBottom: '10px' } }, alertBox('error', S.hintError)), button,
-    top < 4 && el('p', { style: { color: 'var(--muted)', fontSize: '0.8rem', marginTop: '8px', textAlign: 'center' } }, 'Try each hint before asking for the next one. Level 4 shows the full fix.'),
-  ].filter(Boolean));
+  errorHost.replaceChildren(...(S.hintError ? [el('div', { style: { marginBottom: '10px' } }, alertBox('error', S.hintError))] : []));
+  tip.hidden = top >= 4;
 }
 
 function fixBlock(correct) {
@@ -490,7 +496,10 @@ function renderMentor() {
   const sections = [head, body];
   if (v.explanation) {
     hintHost = el('div', { class: 'card-body', style: { borderTop: '1px solid var(--border)' } },
-      el('div'), el('div', { class: 'hint-list', 'aria-live': 'polite' }), el('div'));
+      el('div'), el('div', { class: 'hint-list', 'aria-live': 'polite' }),
+      el('div', {}, el('div'),
+        el('button', { type: 'button', onclick: (e) => { if (e.currentTarget.getAttribute('aria-disabled') !== 'true') requestHint(); } }),
+        el('p', { style: { color: 'var(--muted)', fontSize: '0.8rem', marginTop: '8px', textAlign: 'center' } }, 'Try each hint before asking for the next one. Level 4 shows the full fix.')));
     S.hintsPainted = false;
     const stored = S.sample ? null : loadJson(hintKey());
     const valid = Array.isArray(stored) ? stored.filter((h) => h && Number.isInteger(h.level) && h.level >= 1 && h.level <= 4) : [];
@@ -564,15 +573,22 @@ async function loadSample() {
     }));
     renderResult(buildSampleSubmission(wrong, correct));
   } catch (err) {
-    renderError({ message: `Could not load the recorded sample runs (${err.message}). Serve the frontend folder over HTTP, for example with python -m http.server 5173 --directory frontend.` }, loadSample);
+    renderError({ message: `Could not load the recorded sample runs (${err.message}). Serve the frontend folder over HTTP, for example with python frontend/serve.py.` }, loadSample);
   }
 }
 
 async function loadSubmission() {
   renderStatus({ status: 'QUEUED', queuePosition: 0 });
+  let waited = false;
   try {
-    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => { if (s.status !== 'DONE') renderStatus(s); } });
-    if (sub.status === 'DONE' && sub.result) renderResult(sub);
+    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => { if (s.status !== 'DONE') { waited = true; renderStatus(s); } } });
+    if (sub.status === 'DONE' && sub.result) {
+      renderResult(sub);
+      if (waited) { // the visitor was watching the spinner: say what happened and take them to it
+        document.title = `${S.view.verdict.title} · MentorLens`;
+        $('verdict-title').focus();
+      }
+    }
     else renderStatus(sub.status === 'DONE' ? { status: 'FAILED', error: 'The analysis finished without a result.' } : sub);
   } catch (err) {
     if (err.status !== 401) renderError(err, loadSubmission);

@@ -83,7 +83,7 @@ class SecurityConfig {
             .addFilterAfter(new BodyLimitFilter(), AuthRateLimitFilter.class)
             .csrf(AbstractHttpConfigurer::disable) // stateless bearer tokens, no cookies
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**", "/error").permitAll().anyRequest().authenticated())
+            .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**", "/api/health", "/error").permitAll().anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
                 .authenticationEntryPoint((req, res, e) -> writeError(res, 401, "Missing or invalid token")))
             .build();

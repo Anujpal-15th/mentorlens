@@ -7,8 +7,10 @@ Monaco Editor (pinned `monaco-editor@0.52.2`) loads from jsDelivr; if it can't l
 
 ```bash
 # backend on http://localhost:8080 (it only allows CORS from http://localhost:5173)
-python -m http.server 5173 --directory frontend
+python frontend/serve.py            # --port N for another port
 ```
+
+`serve.py` (standard library only) sends `Cache-Control: no-cache`, so the browser checks every file again and never mixes a new page with a stale JavaScript module, which `python -m http.server` allows. It also serves `.js` as `text/javascript` whatever the Windows registry says.
 
 Open http://localhost:5173/login.html.
 

@@ -38,6 +38,7 @@ public class GeminiAiClient implements AiClient {
     public GeminiAiClient(@Value("${AI_API_KEY:}") String apiKey,
                           @Value("${app.ai.model:gemini-flash-latest}") String model) {
         this(timed(), apiKey, model);
+        if (apiKey.isBlank()) log.warn("AI_API_KEY is not set; results will have no AI feedback");
     }
 
     GeminiAiClient(RestClient http, String apiKey, String model) {
