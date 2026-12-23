@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;
@@ -82,5 +83,79 @@ class RunComparerTest {
         assertTrue(comparer.compare(a, b).isEmpty());
         var c = List.of(step(1, 1, "{\"x\":[1,0.3]}"), step(2, 2, "{\"x\":[1,0.31]}"));
         assertEquals("x", comparer.compare(a, c).orElseThrow().variable());
+    }
+
+    /** Each step is "line|variables", with "call|" or "return|" in front for those events. */
+    static List<Step> run(String... steps) {
+        List<Step> out = new ArrayList<>();
+        for (String s : steps) {
+            String[] p = s.split("\\|");
+            out.add(new Step(out.size() + 1, Integer.parseInt(p[p.length - 2]),
+                    p.length == 3 ? p[0] : "line", "f", M.readTree(p[p.length - 1])));
+        }
+        return out;
+    }
+
+    private void assertDifference(FirstDifference d, int step, int line, String variable, String yours, String correct) {
+        assertEquals(step, d.step());
+        assertEquals(line, d.line());
+        assertEquals(variable, d.variable());
+        assertEquals(yours, String.valueOf(d.yours()));
+        assertEquals(correct, String.valueOf(d.correct()));
+    }
+
+    @Test
+    void extraLineInTheCorrectRunIsNotADifference() {
+        var yours = run("2|{}", "3|{\"t\":0}", "4|{\"t\":0,\"i\":0}", "3|{\"t\":5,\"i\":0}",
+                "4|{\"t\":5,\"i\":1}", "return|3|{\"t\":7,\"i\":1}");
+        var correct = run("2|{}", "3|{\"t\":0}", "4|{\"t\":0,\"n\":2}", "5|{\"t\":0,\"n\":2,\"i\":0}",
+                "4|{\"t\":5,\"n\":2,\"i\":0}", "5|{\"t\":5,\"n\":2,\"i\":1}",
+                "return|4|{\"t\":7,\"n\":2,\"i\":1}");
+        assertTrue(comparer.compare(yours, correct).isEmpty());
+    }
+
+    @Test
+    void wrongValueIsStillFoundAfterAnExtraLine() {
+        var yours = run("2|{\"t\":0}", "3|{\"t\":0}", "4|{\"t\":-5}");
+        var correct = run("2|{\"t\":0}", "9|{\"t\":0}", "3|{\"t\":0}", "4|{\"t\":5}");
+        assertDifference(comparer.compare(yours, correct).orElseThrow(), 3, 3, "t", "-5", "5");
+    }
+
+    @Test
+    void oneLoopRunTooMany() {
+        var yours = run("2|{\"i\":0}", "3|{\"i\":0}", "2|{\"i\":0}", "3|{\"i\":1}", "4|{\"i\":1}");
+        var correct = run("2|{\"i\":0}", "3|{\"i\":0}", "2|{\"i\":0}", "4|{\"i\":0}");
+        assertDifference(comparer.compare(yours, correct).orElseThrow(), 4, 2, "i", "1", "0");
+    }
+
+    @Test
+    void oneLoopRunTooFewReportsWhereYoursStopped() {
+        var yours = run("2|{\"i\":0}", "3|{\"i\":0}", "return|4|{\"i\":0}");
+        var correct = run("2|{\"i\":0}", "3|{\"i\":0}", "2|{\"i\":0}", "3|{\"i\":1}", "return|4|{\"i\":1}");
+        assertDifference(comparer.compare(yours, correct).orElseThrow(), 3, 4, null, "null", "null");
+    }
+
+    @Test
+    void afterARecursiveCallTheCallersLineIsBlamed() {
+        var yours = run("call|1|{\"n\":1}", "2|{\"n\":1}", "call|1|{\"n\":0}", "return|5|{\"n\":0}",
+                "3|{\"n\":1,\"r\":9}");
+        var correct = run("call|1|{\"n\":1}", "2|{\"n\":1}", "call|1|{\"n\":0}", "return|5|{\"n\":0}",
+                "3|{\"n\":1,\"r\":1}");
+        // r only exists from step 5, set by the call on line 2
+        assertDifference(comparer.compare(yours, correct).orElseThrow(), 5, 2, "r", "9", "1");
+    }
+
+    @Test
+    void differenceOnlyInTheReturnValueIsEmpty() {
+        var a = run("call|1|{\"x\":1}", "return|2|{\"x\":1}");
+        var b = run("call|1|{\"x\":1}", "return|3|{\"x\":1}");
+        assertTrue(comparer.compare(a, b).isEmpty());
+    }
+
+    @Test
+    void listChangedInPlaceAndReorderedDictionary() {
+        var yours = run("2|{\"a\":[2,1],\"m\":{\"x\":1,\"y\":2}}", "3|{\"a\":[2,2],\"m\":{\"y\":2,\"x\":1}}");
+        var correct = run("2|{\"a\":[2,1],\"m\":{\"y\":2,\"x\":1}}", "3|{\"a\":[1,2],\"m\":{\"x\":1,\"y\":2}}");
+        assertDifference(comparer.compare(yours, correct).orElseThrow(), 2, 2, "a", "[2,2]", "[1,2]");
     }
 }

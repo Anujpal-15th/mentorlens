@@ -70,7 +70,7 @@ function onSave(e) {
   e.preventDefault();
   if (busy) return;
   const form = { provider: radios().value, model: $('model').value.trim(), apiKey: $('api-key').value.trim() };
-  const errors = validate(form);
+  const errors = validate(form, saved);
   Object.values(FIELDS).forEach(clearError);
   say('save-note');
   const invalid = Object.keys(errors);

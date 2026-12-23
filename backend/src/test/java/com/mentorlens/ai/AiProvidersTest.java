@@ -18,7 +18,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 class AiProvidersTest {
-    private static final String CHAT = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}";
+    private static final String CHAT = "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"hi\"}}]}";
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -55,7 +55,7 @@ class AiProvidersTest {
     }
 
     @Test
-    void anthropicSendsItsHeadersAndReadsTheFirstTextBlock() {
+    void anthropicSendsItsHeadersAndReadsTheTextBlock() {
         server.expect(requestTo("https://api.anthropic.com/v1/messages"))
                 .andExpect(header("x-api-key", "secret-key"))
                 .andExpect(header("anthropic-version", "2026-10-21"))
@@ -73,6 +73,49 @@ class AiProvidersTest {
         replies("https://api.anthropic.com/v1/messages",
                 "{\"stop_reason\":\"refusal\",\"content\":[{\"type\":\"text\",\"text\":\"no\"}]}");
         assertThat(ask(AiProvider.ANTHROPIC, "claude-opus-5-6")).isEmpty();
+    }
+
+    @Test
+    void severalTextPartsAreJoined() {
+        replies("https://api.anthropic.com/v1/messages", "{\"stop_reason\":\"end_turn\",\"content\":["
+                + "{\"type\":\"text\",\"text\":\"h\"},{\"type\":\"text\",\"text\":\"i\"}]}");
+        assertThat(ask(AiProvider.ANTHROPIC, "claude-opus-5-6")).isEqualTo("hi");
+        server.reset();
+        replies("https://generativelanguage.googleapis.com/v1beta/models/m1:generateContent",
+                "{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":["
+                        + "{\"text\":\"h\"},{\"text\":\"i\"}]}}]}");
+        assertThat(ask(AiProvider.GEMINI, "m1")).isEqualTo("hi");
+    }
+
+    @Test
+    void aCutOffReplyIsNoReply() {
+        String anthropic = "https://api.anthropic.com/v1/messages";
+        for (String reason : new String[] {"max_tokens", "model_context_window_exceeded", "pause_turn"}) {
+            server.reset();
+            replies(anthropic, "{\"stop_reason\":\"" + reason
+                    + "\",\"content\":[{\"type\":\"text\",\"text\":\"half\"}]}");
+            assertThat(ask(AiProvider.ANTHROPIC, "m1")).as(reason).isEmpty();
+        }
+        for (String reason : new String[] {"MAX_TOKENS", "SAFETY", "RECITATION"}) {
+            server.reset();
+            replies("https://generativelanguage.googleapis.com/v1beta/models/m1:generateContent",
+                    "{\"candidates\":[{\"finishReason\":\"" + reason
+                            + "\",\"content\":{\"parts\":[{\"text\":\"half\"}]}}]}");
+            assertThat(ask(AiProvider.GEMINI, "m1")).as(reason).isEmpty();
+        }
+        for (String reason : new String[] {"length", "content_filter", "error"}) {
+            server.reset();
+            replies("https://openrouter.ai/api/v1/chat/completions", "{\"choices\":[{\"finish_reason\":\""
+                    + reason + "\",\"message\":{\"content\":\"half\"}}]}");
+            assertThat(ask(AiProvider.OPENROUTER, "m1")).as(reason).isEmpty();
+        }
+    }
+
+    @Test
+    void openAiRefusalHasNoText() {
+        replies("https://api.openai.com/v1/chat/completions", "{\"choices\":[{\"finish_reason\":\"stop\","
+                + "\"message\":{\"content\":null,\"refusal\":\"no\"}}]}");
+        assertThat(ask(AiProvider.OPENAI, "m1")).isEmpty();
     }
 
     @Test

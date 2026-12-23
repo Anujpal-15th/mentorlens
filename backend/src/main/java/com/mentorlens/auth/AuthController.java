@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,7 +34,11 @@ class AuthController {
 
     record Credentials(@NotBlank @NoNul @Email @Size(max = 254) String email,
                        @NotBlank @NoNul @Size(min = 8, max = 72) String password,
-                       Boolean consent) {}
+                       Boolean consent) {
+        Credentials { // before validation, so @Email accepts the stray spaces that login accepts
+            if (email != null) email = email.strip();
+        }
+    }
 
     // login must not apply registration password rules
     record Login(@NotBlank @NoNul @Size(max = 254) String email, @NotBlank @NoNul String password) {}
@@ -80,7 +85,7 @@ class AuthController {
 
     AuthController(UserRepository users, JwtEncoder encoder,
                    @Value("${ALLOWED_EMAIL_DOMAIN:}") String allowedDomain) {
-        this.allowedDomain = allowedDomain.trim().toLowerCase();
+        this.allowedDomain = allowedDomain.trim().toLowerCase(Locale.ROOT);
         this.users = users;
         this.encoder = encoder;
     }
@@ -128,7 +133,7 @@ class AuthController {
     }
 
     private static String normalize(String email) {
-        return email.trim().toLowerCase();
+        return email.trim().toLowerCase(Locale.ROOT); // a Turkish locale turns I into a dotless i
     }
 
     private String token(User u) {

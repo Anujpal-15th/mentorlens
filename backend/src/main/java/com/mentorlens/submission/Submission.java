@@ -27,6 +27,7 @@ public class Submission {
     @Column(nullable = false, columnDefinition = "text") String failingInput;
     @Column(nullable = false, columnDefinition = "text") String failingExpected;
     @Enumerated(EnumType.STRING) @Column(nullable = false) SubmissionStatus status = SubmissionStatus.QUEUED;
+    String stage; // while RUNNING: RUNNING_CODE, WRITING_FEEDBACK or COMPARING; null otherwise
     @Column(columnDefinition = "text") String resultJson;
     @Column(columnDefinition = "text") String hintsJson;
     @Column(columnDefinition = "text") String correctCode; // never returned to the student by GET
@@ -54,6 +55,7 @@ public class Submission {
     public String getFailingInput() { return failingInput; }
     public String getFailingExpected() { return failingExpected; }
     public void setStatus(SubmissionStatus status) { this.status = status; }
+    public void setStage(String stage) { this.stage = stage; }
     public void setResultJson(String resultJson) { this.resultJson = resultJson; }
     public void setHintsJson(String hintsJson) { this.hintsJson = hintsJson; }
     public void setCorrectCode(String correctCode) { this.correctCode = correctCode; }

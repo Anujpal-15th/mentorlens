@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -115,5 +116,67 @@ class HttpRunnerClientTest {
         server.expect(requestTo("http://runner:8000/run")).andRespond(withServerError().body("BODYSECRET"));
         assertThatThrownBy(() -> client.run("c", "i"))
                 .satisfies(e -> assertThat(e.toString() + e.getCause()).doesNotContain("BODYSECRET"));
+    }
+
+    private RunResult runWith(String body) {
+        server.reset();
+        server.expect(requestTo("http://runner:8000/run"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        return client.run("c", "i");
+    }
+
+    @Test
+    void wrongFieldIsNamedInTheLogWithoutItsValue(CapturedOutput out) {
+        String step = "{\"step\":1,\"line\":2,\"event\":\"call\",\"function\":\"f\",\"variables\":{}}";
+        String[][] cases = {
+            {"[]", "reply must be a JSON object"},
+            {"", "reply must be a JSON object"},
+            {"{\"outcome\":\"NORMAL\",\"output\":BODYSECRET}", "not valid JSON at line 1"},
+            {"{\"outcome\":\"NORMAL\"}", "output is required"},
+            {"{\"outcome\":\"EXCEPTION\",\"error\":{}}", "error must be a string"},
+            {"{\"outcome\":\"EXCEPTION\",\"stdout\":5}", "stdout must be a string"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":{}}", "steps must be an array"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[null]}", "steps[0] must be an object"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[" + step + "," + step.replace(":2,", ":2.5,") + "]}",
+                "steps[1].line must be an integer"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[" + step.replace(":1,", ":\"1\",") + "]}",
+                "steps[0].step must be an integer"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[" + step.replace("call", "BODYSECRET") + "]}",
+                "steps[0].event must be one of"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[" + step.replace("\"f\"", "null") + "]}",
+                "steps[0].function must be a string"},
+            {"{\"outcome\":\"EXCEPTION\",\"steps\":[" + step.replace("{}", "[]") + "]}",
+                "steps[0].variables must be an object"},
+        };
+        for (String[] c : cases) {
+            assertThatThrownBy(() -> runWith(c[0])).hasMessage("Runner reply could not be parsed").hasNoCause();
+            assertThat(out.getAll()).contains(c[1]);
+        }
+        assertThat(out.getAll()).doesNotContain("BODYSECRET");
+    }
+
+    @Test
+    void extraFieldsAreIgnoredAndSelfIsDropped() {
+        RunResult r = runWith("""
+                {"outcome":"NORMAL","output":null,"durationMs":3,
+                 "steps":[{"step":1,"line":2,"event":"return","function":"f","extra":1,
+                           "variables":{"self":"<Solution>","a":1}}]}""");
+
+        assertThat(r.output().isNull()).isTrue();
+        assertThat(r.steps().get(0).variables().toString()).isEqualTo("{\"a\":1}");
+    }
+
+    @Test
+    void oversizedReplyThrows(CapturedOutput out) {
+        String body = "{\"outcome\":\"EXCEPTION\",\"stdout\":\"" + "x".repeat(HttpRunnerClient.MAX_REPLY_BYTES) + "\"}";
+        assertThatThrownBy(() -> runWith(body)).isInstanceOf(IllegalStateException.class);
+        assertThat(out.getAll()).contains("reply is larger than");
+    }
+
+    @Test
+    void slowReplyThrows(CapturedOutput out) {
+        assertThatThrownBy(() -> HttpRunnerClient.read(new ByteArrayInputStream(new byte[1]), System.nanoTime() - 1))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(out.getAll()).contains("took too long");
     }
 }

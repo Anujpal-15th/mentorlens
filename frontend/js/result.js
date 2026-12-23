@@ -4,7 +4,7 @@ import {
   spinner, draftKey, highlight,
 } from './ui.js';
 import {
-  readLocation, pollSubmission, progressView, resultView, lineDiff,
+  readLocation, pollSubmission, progressView, STAGES, resultView, lineDiff,
   requestNextHint, topLevel, missingLevels, hintsForStorage, draftFromMeta, varRows,
 } from './result-model.js';
 import { createReplay, differingVariables, differenceCallout } from './replay.js';
@@ -28,13 +28,9 @@ const S = {
 
 /* ---------------- Waiting, failed and error states ---------------- */
 
-// The server only reports QUEUED, RUNNING, DONE and FAILED, so "Comparing runs" and
-// "Writing feedback" are shown as still to come while it is RUNNING rather than faked on a timer.
-const STAGES = ['Queued', 'Running your code', 'Comparing runs', 'Writing feedback'];
-
 function renderStatus(sub) {
   const v = progressView(sub);
-  const at = v.state === 'running' ? 1 : 0;
+  const at = v.at || 0;
   const key = `${v.state}|${v.detail}`;
   if ($('status').firstElementChild?.dataset.key === key) return; // same poll answer: don't redraw or re-announce
   const track = el('ol', { class: 'steps-track', 'aria-label': 'Progress' },

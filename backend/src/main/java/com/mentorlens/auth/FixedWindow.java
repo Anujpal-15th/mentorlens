@@ -24,7 +24,8 @@ final class FixedWindow<K> {
 
     synchronized boolean allow(K key) {
         long now = millis.getAsLong();
-        if (now - windowStart >= WINDOW_MILLIS) {
+        // a clock set back also starts a new window, or the old one would stay shut until the clock caught up
+        if (now < windowStart || now - windowStart >= WINDOW_MILLIS) {
             counts.clear();
             windowStart = now;
         }

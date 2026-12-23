@@ -125,6 +125,7 @@ class SubmissionController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", s.status);
         body.put("queuePosition", position);
+        body.put("stage", s.status == SubmissionStatus.RUNNING ? s.stage : null);
         body.put("error", s.status == SubmissionStatus.FAILED ? s.error : null);
         body.put("result", s.status == SubmissionStatus.DONE && s.resultJson != null
             ? json.readTree(s.resultJson) : null);

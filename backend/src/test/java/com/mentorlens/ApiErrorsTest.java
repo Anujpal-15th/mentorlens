@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:apierrors;DB_CLOSE_DELAY=-1")
@@ -105,6 +106,24 @@ class ApiErrorsTest {
     }
 
     @Test
+    void unknownPathIs404() throws Exception {
+        mvc.perform(get("/api/auth/nothing"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    @Test
+    void missingOrBadTokenIs401WithSecurityHeaders() throws Exception {
+        for (var request : new MockHttpServletRequestBuilder[] {
+                get("/api/nothing"), get("/api/me").header("Authorization", "Bearer junk")}) {
+            mvc.perform(request)
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").isNotEmpty())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+        }
+    }
+
+    @Test
     void errorPathIsPermitted() throws Exception {
         mvc.perform(get("/error")).andExpect(status().isInternalServerError());
     }
@@ -157,7 +176,9 @@ class ApiErrorsTest {
         }
         mvc.perform(post("/api/auth/login").with(ip("10.0.0.1"))
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
-            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.error").isNotEmpty());
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.error").isNotEmpty())
+            .andExpect(header().string("Retry-After", "60"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         mvc.perform(post("/api/auth/login").with(ip("10.0.0.2"))
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest());
