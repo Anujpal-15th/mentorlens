@@ -30,7 +30,7 @@ The repo explainer and developer code review are for later. Users' own API keys 
 - All parts communicate through JSON over HTTP.
 - Each task uses subagents to build and review, and goes in its own branch and pull request.
 - After each task: update this file, explain the task to Anuj, and ask before starting the next.
-- Only Anuj merges. Claude reviews teammates' pull requests when told they are open.
+- Claude merges its own pull requests into main once every check is green (Anuj's rule from 23 Dec). Only Anuj decides on teammates' and Dependabot's; Claude reviews those when told they are open.
 - Never add a `Co-Authored-By` line to commits. 15 older commits on `main` still have one, and removing them is on hold.
 - Dates are not decided, so do not assume deadlines.
 - Never put API keys or passwords in the repo.
