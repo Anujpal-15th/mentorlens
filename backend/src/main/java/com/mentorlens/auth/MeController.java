@@ -1,0 +1,159 @@
+package com.mentorlens.auth;
+
+import com.mentorlens.ai.AiKey;
+import com.mentorlens.ai.AiProvider;
+import com.mentorlens.ai.AiProviders;
+import com.mentorlens.ai.KeyCrypto;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The signed-in student's settings. The API key goes in and never comes out. */
+@RestController
+@RequestMapping("/api/me")
+class MeController {
+
+    static final int TESTS_PER_MINUTE = 5;
+
+    // the messages are fixed: a rejected value must never be echoed
+    record KeyRequest(
+            @NotNull(message = "is required")
+            @Pattern(regexp = "GEMINI|OPENAI|ANTHROPIC|OPENROUTER",
+                    message = "must be GEMINI, OPENAI, ANTHROPIC or OPENROUTER") String provider,
+            @Pattern(regexp = "[A-Za-z0-9._:/-]{0,100}",
+                    message = "must be at most 100 letters, digits or . _ : / -") String model,
+            @NotNull(message = "is required")
+            @Pattern(regexp = "[\\x21-\\x7E]{10,300}",
+                    message = "must be 10 to 300 characters with no spaces") String apiKey) {
+        @Override
+        public String toString() {
+            return "KeyRequest[" + provider + "]";
+        }
+    }
+
+    private final UserRepository users;
+    private final KeyCrypto crypto;
+    private final AiProviders providers;
+    // ponytail: in-memory fixed window, single instance only; cleared each window so it cannot grow
+    private final Map<UUID, Integer> tests = new HashMap<>();
+    private long windowStart;
+
+    MeController(UserRepository users, KeyCrypto crypto, AiProviders providers) {
+        this.users = users;
+        this.crypto = crypto;
+        this.providers = providers;
+    }
+
+    @GetMapping
+    Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
+        User u = user(jwt);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("email", u.email);
+        body.put("ai", u.aiKeyCipher == null ? null : ai(u));
+        return body;
+    }
+
+    @PutMapping("/ai-key")
+    Map<String, Object> save(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody KeyRequest r) {
+        AiProvider provider = AiProvider.valueOf(r.provider());
+        String model = r.model() == null || r.model().isEmpty() ? provider.defaultModel : r.model();
+        if (model == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "model is required for this provider");
+        }
+        User u = user(jwt);
+        u.setAiKey(provider, model, crypto.encrypt(r.apiKey()), r.apiKey().substring(r.apiKey().length() - 4));
+        return ai(users.save(u));
+    }
+
+    @DeleteMapping("/ai-key")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@AuthenticationPrincipal Jwt jwt) {
+        User u = user(jwt);
+        u.setAiKey(null, null, null, null);
+        users.save(u);
+    }
+
+    @PostMapping("/ai-key/test")
+    Map<String, Object> test(@AuthenticationPrincipal Jwt jwt) {
+        User u = user(jwt);
+        if (!allowTest(u.id)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many tests. Wait a minute and try again.");
+        }
+        if (u.aiKeyCipher == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No API key is saved");
+        }
+        String key;
+        try {
+            key = crypto.decrypt(u.aiKeyCipher);
+        } catch (RuntimeException e) {
+            return failed("The saved key can no longer be read. Save it again.");
+        }
+        try {
+            String reply = providers.complete(new AiKey(u.aiProvider, u.aiModel, key),
+                    "Reply with this JSON only: {\"ok\": true}");
+            return reply.isBlank() ? failed("The provider sent an empty reply") : Map.of("ok", true);
+        } catch (RestClientResponseException e) {
+            // the status only: a provider's error body can quote part of the key
+            int status = e.getStatusCode().value();
+            return failed("HTTP " + status + ": " + reason(status));
+        } catch (RuntimeException e) {
+            return failed("Could not reach the provider or read its reply");
+        }
+    }
+
+    private static String reason(int status) {
+        return switch (status) {
+            case 400 -> "the request was rejected; check the key and the model name";
+            case 401 -> "the key was rejected";
+            case 402 -> "the account has no credit";
+            case 403 -> "the key is not allowed to do this";
+            case 404 -> "the model was not found";
+            case 429 -> "rate limit or quota reached";
+            default -> status >= 500 ? "the provider had an error" : "the provider refused the request";
+        };
+    }
+
+    private static Map<String, Object> failed(String message) {
+        return Map.of("ok", false, "message", message);
+    }
+
+    private synchronized boolean allowTest(UUID id) {
+        long now = System.currentTimeMillis();
+        if (now - windowStart >= 60_000) {
+            tests.clear();
+            windowStart = now;
+        }
+        return tests.merge(id, 1, Integer::sum) <= TESTS_PER_MINUTE;
+    }
+
+    private static Map<String, Object> ai(User u) {
+        Map<String, Object> ai = new LinkedHashMap<>();
+        ai.put("provider", u.aiProvider);
+        ai.put("model", u.aiModel);
+        ai.put("hint", u.aiKeyHint);
+        return ai;
+    }
+
+    private User user(Jwt jwt) {
+        return users.findById(UUID.fromString(jwt.getSubject()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing or invalid token"));
+    }
+}

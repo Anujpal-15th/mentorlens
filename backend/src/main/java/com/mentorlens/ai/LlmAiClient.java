@@ -5,59 +5,45 @@ import com.mentorlens.runner.RunResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import tools.jackson.databind.JsonNode;
 
 @Component
-public class GeminiAiClient implements AiClient {
+public class LlmAiClient implements AiClient {
     static final int MAX_STEPS = 40;
     /** Cap on run-derived sections only; question, code and test text are never truncated. */
     static final int MAX_RUN_TEXT = 2000;
-    static final int MAX_OUTPUT_TOKENS = 16384;
-    private static final Logger log = LoggerFactory.getLogger(GeminiAiClient.class);
-    private static final String URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
+    private static final Logger log = LoggerFactory.getLogger(LlmAiClient.class);
     private static final String INSTRUCTIONS = load();
 
-    private final RestClient http;
-    private final String apiKey;
-    private final String model;
+    private final AiProviders providers;
+    private final AiKey server;
 
     @Autowired
-    public GeminiAiClient(@Value("${AI_API_KEY:}") String apiKey,
-                          @Value("${app.ai.model:gemini-flash-latest}") String model) {
-        this(timed(), apiKey, model);
-        if (apiKey.isBlank()) log.warn("AI_API_KEY is not set; results will have no AI feedback");
-    }
-
-    GeminiAiClient(RestClient http, String apiKey, String model) {
-        this.http = http;
-        this.apiKey = apiKey;
-        this.model = model;
-    }
-
-    private static RestClient timed() {
-        var f = new SimpleClientHttpRequestFactory();
-        f.setConnectTimeout(Duration.ofSeconds(5));
-        f.setReadTimeout(Duration.ofSeconds(60));
-        return RestClient.builder().requestFactory(f).build();
+    public LlmAiClient(AiProviders providers, @Value("${AI_API_KEY:}") String apiKey,
+                       @Value("${app.ai.model:gemini-flash-latest}") String model) {
+        this.providers = providers;
+        this.server = new AiKey(AiProvider.GEMINI, model, apiKey);
+        if (apiKey == null || apiKey.isBlank()) log.warn("AI_API_KEY is not set; only students with their own key get AI feedback");
     }
 
     @Override
     public Optional<AiFeedback> review(String question, String code, String inputText, String expectedText,
                                        RunResult run) {
-        if (apiKey == null || apiKey.isBlank()) {
+        return review(question, code, inputText, expectedText, run, server);
+    }
+
+    @Override
+    public Optional<AiFeedback> review(String question, String code, String inputText, String expectedText,
+                                       RunResult run, AiKey key) {
+        if (key.apiKey() == null || key.apiKey().isBlank()) {
             log.warn("AI_API_KEY is not set; AI feedback disabled");
             return Optional.empty();
         }
@@ -66,33 +52,18 @@ public class GeminiAiClient implements AiClient {
             String prompt = buildPrompt(question, code, inputText, expectedText, run);
             int lines = (int) code.lines().count();
             for (int attempt = 0; attempt < 2; attempt++) {
-                Optional<AiFeedback> fb = AiFeedbackParser.parse(call(prompt), lines);
+                Optional<AiFeedback> fb = AiFeedbackParser.parse(providers.complete(key, prompt), lines);
                 if (fb.isPresent()) return fb;
             }
         } catch (RuntimeException e) {
             // never log the message, body, prompt or key
             String why = e instanceof RestClientResponseException r
                     ? "HTTP " + r.getStatusCode().value() : e.getClass().getSimpleName();
-            log.warn("AI call failed ({}), model {}", why, model);
+            log.warn("AI call failed ({}), {}", why, key);
             return Optional.empty();
         }
-        log.warn("AI reply invalid after retry, model {}", model);
+        log.warn("AI reply invalid after retry, {}", key);
         return Optional.empty();
-    }
-
-    private String call(String prompt) {
-        Map<String, Object> body = Map.of(
-                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                "generationConfig", Map.of("responseMimeType", "application/json", "maxOutputTokens", MAX_OUTPUT_TOKENS));
-        JsonNode resp = http.post().uri(URL.formatted(model))
-                .header("x-goog-api-key", apiKey)
-                .body(body)
-                .retrieve().body(JsonNode.class);
-        StringBuilder sb = new StringBuilder();
-        for (JsonNode p : resp.path("candidates").path(0).path("content").path("parts")) {
-            sb.append(p.path("text").asString(""));
-        }
-        return sb.toString();
     }
 
     /** Instructions first, then untrusted material only inside delimited data sections. */

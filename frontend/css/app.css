@@ -232,6 +232,14 @@ textarea.input { resize: vertical; min-height: 84px; }
 .settings summary { cursor: pointer; }
 .settings .row { margin-top: 10px; flex-wrap: nowrap; }
 
+/* ---------- Settings ---------- */
+.settings-page { max-width: 720px; }
+.account-value, .saved-line { overflow-wrap: anywhere; }
+.saved-line { font-weight: 600; color: var(--ink-2); }
+#load-status:empty, #form-message:empty { display: none; }
+select.input { cursor: pointer; }
+.nav-settings svg { display: none; width: 18px; height: 18px; vertical-align: middle; }
+
 /* ---------- Workspace ---------- */
 .workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
 .editor-card { overflow: hidden; }
@@ -471,6 +479,10 @@ kbd { font: 600 0.7rem var(--font-mono); padding: 1px 5px; border: 1px solid var
   .code .ln { padding-right: 8px; }
   .track-step + .track-step::before { width: 14px; margin: 0 6px; }
   .editor-host, .editor-fallback { height: 360px; }
+}
+@media (max-width: 760px) {
+  .nav-settings svg { display: inline; }
+  .nav-settings span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 400px) {
   .nav a[href$="sample=1"] { display: none; } /* room for Log out at 360px */

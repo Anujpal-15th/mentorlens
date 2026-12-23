@@ -26,6 +26,7 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 | `dashboard.html` | Progress: stat tiles, score trend, status breakdown, recent submissions from `GET /api/submissions`. Polls while any are queued or running. `?sample=1` shows example data without login. Default page after login. |
 | `login.html` | Log in or sign up in one card. Sign-up needs the consent box (code is sent to Google Gemini) and sends `"consent": true`. |
 | `workspace.html` | Question, Monaco editor (starts empty with placeholders; Load example fills Two Sum, Clear empties it; the draft autosaves), failing test input and expected output, the third-party AI notice. Submits `POST /api/submissions` and goes to `result.html?id=<id>`. Shows 400 and 429 messages. |
+| `settings.html` | Login required. Your email, and your own AI key (Google Gemini, OpenAI, Anthropic Claude or OpenRouter): save, test or remove it via `GET /api/me` and `PUT`/`DELETE`/`POST /api/me/ai-key[/test]`. The key is sent once, never shown again and not kept in the browser. |
 | `result.html?id=<id>` | Polls `GET /api/submissions/{id}` every 2 seconds (Queued with position, Running, Done, Failed). Reload-safe: it only reads the id from the URL and never resubmits. Shows the verdict, the side-by-side replay, the AI mentor panel (What / Where / Why, hint ladder 1 to 4 via `GET /api/submissions/{id}/hints/next`) and score, complexity and mistake type. |
 | `result.html?sample=1` | Sample mode, no login or backend needed. Built from the two real recorded traces in `sample/` (copies of `backend/src/test/resources/traces/`). The explanation and hints are example text, and the page says so. Hints are local. |
 
@@ -49,9 +50,10 @@ The result API does not return the submitted code, so the workspace keeps it in 
 | `js/replay.js` | `createReplay(yours, correct, firstDifference)`, variable diffing, the first-difference sentence. No DOM. |
 | `js/result-model.js` | URL parsing, polling with retry, progress and result view-models, hint ladder, line diff. No DOM. |
 | `js/format.js`, `js/sample.js` | Value formatting; sample code, hints and result. No DOM. |
+| `js/settings-model.js` | Provider list, key form checks, the saved-key line. No DOM. |
 | `js/drawings.js` | `draw(value)` and in-place updates for pointer animation. |
 | `js/ui.js` | DOM helpers, icons, top bar, auth guard. |
-| `js/login.js`, `js/workspace.js`, `js/result.js` | Page scripts. |
+| `js/login.js`, `js/workspace.js`, `js/result.js`, `js/settings.js` | Page scripts. |
 
 All server and user text is rendered with `textContent`; nothing uses `innerHTML`.
 
@@ -62,7 +64,7 @@ cd frontend
 node --test
 ```
 
-Uses a fake `fetch` and the real recorded traces. Covers the API client, replay stepping, result states and the sample.
+Uses a fake `fetch` and the real recorded traces. Covers the API client, replay stepping, result states, the settings form rules and the sample.
 
 Motion lives in `css/app.css` (tokens and entrances) and `js/motion.js` (reveal on scroll). Everything is turned off under `prefers-reduced-motion: reduce`.
 

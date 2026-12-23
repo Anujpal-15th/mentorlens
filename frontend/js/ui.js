@@ -49,6 +49,7 @@ const ICONS = {
   shield: [['path', { d: 'M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6z' }], ['path', { d: 'm9 12 2 2 4-4' }]],
   sparkle: [['path', { d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' }]],
   flask: [['path', { d: 'M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3' }], ['path', { d: 'M7.5 14h9' }]],
+  settings: [['path', { d: 'M4 7h9M19 7h1M4 17h1M11 17h9' }], ['circle', { cx: 16, cy: 7, r: 3 }], ['circle', { cx: 8, cy: 17, r: 3 }]],
   logout: [['path', { d: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10' }]],
   arrow: [['path', { d: 'M5 12h14M13 6l6 6-6 6' }]],
   lock: [['rect', { x: 5, y: 11, width: 14, height: 10, rx: 2 }], ['path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' }]],
@@ -90,7 +91,7 @@ export function toast(kind, text) {
 export function renderTopBar(active) {
   const host = document.getElementById('topbar');
   if (!host) return;
-  const link = (href, label, key) => el('a', { href, 'aria-current': active === key ? 'page' : null }, label);
+  const link = (href, label, key, cls) => el('a', { href, class: cls, 'aria-current': active === key ? 'page' : null }, label);
   const email = api.email();
   const signedIn = Boolean(api.token());
   const account = el('div', { class: 'account' });
@@ -113,6 +114,8 @@ export function renderTopBar(active) {
     el('nav', { class: 'nav', 'aria-label': 'Main' },
       signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,
       link('workspace.html', 'New submission', 'workspace'),
+      // On narrow screens only the icon shows; the text stays readable to screen readers.
+      signedIn ? link('settings.html', [icon('settings'), el('span', {}, 'Settings')], 'settings', 'nav-settings') : null,
       link('result.html?sample=1', 'Sample', 'sample')),
     account));
 }

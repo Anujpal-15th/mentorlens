@@ -21,8 +21,14 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
 
     long countByUser_IdAndCreatedAtGreaterThanEqual(UUID userId, Instant since);
 
-    /** AI uses by all students since the given time, not counting this submission. */
-    long countByAiUsedAtGreaterThanEqualAndIdNot(Instant since, UUID id);
+    /** AI uses paid by the server's key since the given time, all students, not counting this submission. */
+    @Query("select count(s) from Submission s where s.aiUsedAt >= :since and s.id <> :id"
+        + " and (s.ownKey is null or s.ownKey = false)")
+    long countServerKeyAiUses(Instant since, UUID id);
+
+    /** The student who made this submission, loaded: there is no open session outside a transaction. */
+    @Query("select u from Submission s join s.user u where s.id = :id")
+    com.mentorlens.auth.User findOwner(UUID id);
 
     @Modifying @Transactional
     @Query("update Submission s set s.status = com.mentorlens.submission.SubmissionStatus.RUNNING"

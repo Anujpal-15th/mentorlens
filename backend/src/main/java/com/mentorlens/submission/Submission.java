@@ -32,6 +32,7 @@ public class Submission {
     @Column(columnDefinition = "text") String correctCode; // never returned to the student by GET
     Integer hintLevel; // hint level last shown; null means no checked AI reply (and old rows)
     Instant aiUsedAt; // set when this submission called the AI; drives the daily limit
+    Boolean ownKey; // that call used the student's own key, so it is outside the global limit; null on old rows
     @Column(columnDefinition = "text") String error;
     @Column(nullable = false) Instant createdAt = Instant.now();
 
@@ -58,5 +59,6 @@ public class Submission {
     public void setCorrectCode(String correctCode) { this.correctCode = correctCode; }
     public void setHintLevel(Integer hintLevel) { this.hintLevel = hintLevel; }
     public void setAiUsedAt(Instant aiUsedAt) { this.aiUsedAt = aiUsedAt; }
+    public void setOwnKey(boolean ownKey) { this.ownKey = ownKey; }
     public void setError(String error) { this.error = error; }
 }

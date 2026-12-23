@@ -6,4 +6,8 @@ import java.util.Optional;
 public interface AiClient {
     /** Empty when the AI is down, unconfigured, or its reply is invalid after one retry. */
     Optional<AiFeedback> review(String question, String code, String inputText, String expectedText, RunResult run);
+
+    /** The same review with a student's own provider and key instead of the server's. */
+    Optional<AiFeedback> review(String question, String code, String inputText, String expectedText, RunResult run,
+                                AiKey key);
 }

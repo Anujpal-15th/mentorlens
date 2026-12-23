@@ -93,6 +93,11 @@ export function createApi({
     listSubmissions: () => request('GET', '/api/submissions'),
     getSubmission: (id) => request('GET', `/api/submissions/${encodeURIComponent(id)}`),
     nextHint: (id) => request('GET', `/api/submissions/${encodeURIComponent(id)}/hints/next`),
+    me: () => request('GET', '/api/me'),
+    // An empty model is left out, so the server applies the provider's default.
+    saveAiKey: (provider, model, apiKey) => request('PUT', '/api/me/ai-key', { provider, model: model || undefined, apiKey }),
+    deleteAiKey: () => request('DELETE', '/api/me/ai-key'),
+    testAiKey: () => request('POST', '/api/me/ai-key/test'),
     token: () => readKey(storage, TOKEN_KEY),
     email: () => readKey(storage, EMAIL_KEY),
     logout() {
