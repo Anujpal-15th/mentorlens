@@ -1,6 +1,7 @@
 // Draws trace values: arrays with index pointers, strings, dicts, matrices, linked lists and trees.
 // `kindOf` is pure; the draw functions need a DOM. Anything unrecognised falls back to JSON.
 import { formatValue } from './format.js';
+import { motionOK } from './motion.js';
 
 const MAX_CELLS = 60;
 const MAX_NODES = 63;
@@ -46,35 +47,27 @@ const h = (tag, cls, text) => {
 };
 const short = (v) => (typeof v === 'string' ? JSON.stringify(v) : formatValue(v));
 
+// `data-k` names a value's position, so drawInto can tell which ones changed since the last step.
+const keyed = (node, key) => { node.dataset.k = key; return node; };
+
+// Each index is a column (value, index, pointers), so pointers stay under their cell when rows wrap.
 function drawCells(items, pointers, { chars = false, diffNames = new Set() } = {}) {
   const wrap = h('div', chars ? 'arr chars' : 'arr');
-  const cells = h('div', 'arr-cells');
-  const pointed = new Set(pointers.map((p) => p.index));
   items.forEach((item, i) => {
     const text = chars ? item : short(item);
-    const c = h('div', `cell${text.length > 4 ? ' wide' : ''}${pointed.has(i) ? ' is-pointed' : ''}`);
-    c.append(h('span', '', text), h('span', 'idx', String(i)));
-    cells.append(c);
+    const slot = h('div', 'slot');
+    const here = pointers.filter((p) => p.index === i);
+    const cell = keyed(h('div', `cell${text.length > 4 ? ' wide' : ''}${here.length ? ' is-pointed' : ''}`, text), i);
+    slot.append(cell, h('span', 'idx', String(i)));
+    for (const p of here) {
+      const ptr = h('span', `ptr${diffNames.has(p.name) ? ' is-diff' : ''}`, p.name);
+      ptr.dataset.name = p.name;
+      slot.append(ptr);
+    }
+    wrap.append(slot);
   });
-  if (!items.length) cells.append(h('div', 'cell wide', 'empty'));
-  wrap.append(cells);
-  if (pointers.length) wrap.append(drawPointers(pointers, diffNames));
-  wrap.dataset.sig = `${chars ? 's' : 'a'}:${items.length}:${items.map((x) => String(x).length > 4 ? 'w' : 'n').join('')}`;
+  if (!items.length) wrap.append(h('div', 'cell wide is-empty', 'empty'));
   return wrap;
-}
-
-function drawPointers(pointers, diffNames) {
-  const row = h('div', 'ptrs');
-  const stack = {};
-  for (const p of pointers) {
-    const level = (stack[p.index] = (stack[p.index] ?? -1) + 1);
-    const ptr = h('div', `ptr${diffNames.has(p.name) ? ' is-diff' : ''}`, p.name);
-    ptr.dataset.name = p.name;
-    ptr.style.transform = `translate(calc(${p.index} * (var(--cell) + var(--gap))), ${level * 22}px)`;
-    row.append(ptr);
-  }
-  row.style.height = `${24 + Math.max(0, ...Object.values(stack)) * 22}px`;
-  return row;
 }
 
 function drawDict(obj) {
@@ -82,10 +75,10 @@ function drawDict(obj) {
   const body = h('tbody');
   for (const [k, v] of Object.entries(obj)) {
     const tr = h('tr');
-    tr.append(h('td', '', JSON.stringify(k)), h('td', '', short(v)));
+    tr.append(h('td', '', JSON.stringify(k)), keyed(h('td', '', short(v)), k));
     body.append(tr);
   }
-  if (!body.children.length) { const tr = h('tr'); tr.append(h('td', '', '{}')); body.append(tr); }
+  if (!Object.keys(obj).length) { const tr = h('tr'); tr.append(h('td', 'is-empty', 'empty')); body.append(tr); }
   t.append(body);
   return t;
 }
@@ -93,22 +86,27 @@ function drawDict(obj) {
 function drawMatrix(rows) {
   const t = h('table', 'matrix');
   const body = h('tbody');
-  for (const r of rows) {
+  rows.forEach((r, i) => {
     const tr = h('tr');
-    for (const v of r) tr.append(h('td', '', short(v)));
+    r.forEach((v, j) => tr.append(keyed(h('td', '', short(v)), `${i},${j}`)));
+    if (!r.length) tr.append(h('td', 'is-empty', 'empty'));
     body.append(tr);
-  }
+  });
   t.append(body);
   return t;
 }
 
+// The arrow is grouped with its node so a wrapped chain never leaves an arrow behind.
 function drawChain(values, truncated) {
   const c = h('div', 'chain');
-  values.forEach((v, i) => {
-    if (i) c.append(h('span', 'arrow', '→'));
-    c.append(h('div', 'node', short(v)));
-  });
-  c.append(h('span', 'arrow', '→'), h('span', 'null', truncated ? '…' : 'None'));
+  const link = (i, node) => {
+    const g = h('span', 'link');
+    if (i) g.append(h('span', 'arrow', '→'));
+    g.append(node);
+    c.append(g);
+  };
+  values.forEach((v, i) => link(i, keyed(h('div', 'node', short(v)), i)));
+  link(values.length, h('span', 'null', truncated ? '…' : 'None'));
   return c;
 }
 
@@ -120,15 +118,14 @@ function linkedValues(head) {
   return { values: out, truncated: out.length >= MAX_NODES };
 }
 
-function drawTree(node, budget = { left: MAX_NODES }, depth = 0) {
+function drawTree(node, budget = { left: MAX_NODES }, depth = 0, path = 'r') {
   if (!isObj(node) || budget.left <= 0 || depth > 7) return h('div', 'tree-empty');
   budget.left -= 1;
   const t = h('div', 'tree');
-  t.append(h('div', 'node', short(nodeVal(node))));
-  const kids = [node.left, node.right].filter((k) => k !== undefined);
-  if (kids.some((k) => isObj(k))) {
+  t.append(keyed(h('div', 'node', short(nodeVal(node))), path));
+  if (isObj(node.left) || isObj(node.right)) {
     const row = h('div', 'tree-kids');
-    for (const k of [node.left, node.right]) row.append(isObj(k) ? drawTree(k, budget, depth + 1) : h('div', 'tree-empty'));
+    row.append(drawTree(node.left, budget, depth + 1, `${path}l`), drawTree(node.right, budget, depth + 1, `${path}r`));
     t.append(row);
   }
   return t;
@@ -145,7 +142,7 @@ export function draw(value, { variables = {}, name = '', diffNames = new Set() }
       case 'nodes': return drawChain(value.map(nodeVal), false);
       case 'linked': { const { values, truncated } = linkedValues(value); return drawChain(values, truncated); }
       case 'tree': return drawTree(value);
-      case 'json': return h('pre', 'json', JSON.stringify(value, null, 2));
+      case 'json': return h('pre', 'json', formatValue(value));
       default: return null;
     }
   } catch {
@@ -153,35 +150,40 @@ export function draw(value, { variables = {}, name = '', diffNames = new Set() }
   }
 }
 
-// Updates `container` to show `value`. When an array keeps its shape, cells and pointers are
-// updated in place so the pointers slide to their new index instead of jumping.
+// Where each pointer is now, relative to its drawing (FLIP "first" and "last").
+function pointerSpots(root) {
+  const base = root.getBoundingClientRect();
+  return new Map([...root.querySelectorAll('.ptr')].map((p) => {
+    const r = p.getBoundingClientRect();
+    return [p.dataset.name, { node: p, x: r.left + r.width / 2 - base.left, y: r.top - base.top, shown: r.width > 0 }];
+  }));
+}
+
+const SLIDE = { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' }; // --dur-2, --ease-out
+
+// Rebuilds `container` to show `value`, marking changed values and sliding pointers from where they were.
 export function drawInto(container, value, opts) {
   const next = draw(value, opts);
   const prev = container.firstElementChild;
   if (!next) { container.replaceChildren(); return false; }
-  if (prev && prev.dataset.sig && prev.dataset.sig === next.dataset.sig) {
-    const oldCells = prev.querySelectorAll('.cell');
-    next.querySelectorAll('.cell').forEach((c, i) => {
-      const o = oldCells[i];
-      if (!o) return;
-      if (o.firstChild.textContent !== c.firstChild.textContent) { o.classList.remove('is-flash'); void o.offsetWidth; o.classList.add('is-flash'); }
-      o.firstChild.textContent = c.firstChild.textContent;
-      o.classList.toggle('is-pointed', c.classList.contains('is-pointed'));
-    });
-    const oldRow = prev.querySelector('.ptrs');
-    const newRow = next.querySelector('.ptrs');
-    if (!newRow) { oldRow?.remove(); return true; }
-    if (!oldRow) { prev.append(newRow); return true; }
-    const seen = new Set();
-    for (const p of newRow.children) {
-      seen.add(p.dataset.name);
-      const o = [...oldRow.children].find((x) => x.dataset.name === p.dataset.name);
-      if (o) { o.style.transform = p.style.transform; o.className = p.className; } else oldRow.append(p.cloneNode(true));
+  next.dataset.kind = kindOf(value);
+  const comparable = prev && prev.dataset.kind === next.dataset.kind;
+  if (comparable) {
+    const before = new Map([...prev.querySelectorAll('[data-k]')].map((n) => [n.dataset.k, n.textContent]));
+    for (const n of next.querySelectorAll('[data-k]')) {
+      if (before.get(n.dataset.k) !== n.textContent) n.classList.add('is-changed');
     }
-    for (const o of [...oldRow.children]) if (!seen.has(o.dataset.name)) o.remove();
-    oldRow.style.height = newRow.style.height;
-    return true;
   }
+  const from = comparable && motionOK() ? pointerSpots(prev) : null; // measured before the swap
   container.replaceChildren(next);
+  if (from) {
+    for (const [name, to] of pointerSpots(next)) {
+      const was = from.get(name);
+      if (!was) to.node.animate([{ opacity: 0 }, { opacity: 1 }], SLIDE);
+      else if (was.shown && to.shown && (was.x !== to.x || was.y !== to.y)) {
+        to.node.animate([{ transform: `translate(${was.x - to.x}px, ${was.y - to.y}px)` }, { transform: 'none' }], SLIDE);
+      }
+    }
+  }
   return true;
 }

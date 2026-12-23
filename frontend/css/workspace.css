@@ -1,0 +1,39 @@
+/* workspace */
+
+/* Progress and submit stay at the bottom of the screen while the form scrolls. */
+html { scroll-padding-bottom: 140px; }
+.submit-bar { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 10; padding: 12px 18px; box-shadow: var(--shadow-lg); }
+.submit-bar:hover { box-shadow: var(--shadow-lg); }
+#submit-message:not(:empty) { margin-bottom: 12px; }
+.submit-row { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.submit-row .progress { margin-right: auto; }
+#submit-btn { min-width: 200px; }
+#submit-btn:disabled { opacity: 0.85; cursor: progress; }
+.toasts { bottom: 100px; } /* keep toasts off the submit button */
+
+.progress { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.progress li { display: flex; align-items: center; gap: 6px; }
+.progress li::before { content: ""; width: 16px; height: 16px; border: 2px solid var(--border-strong); border-radius: 50%; }
+.progress li.is-done { color: var(--ink); }
+.progress li.is-done::before {
+  content: "✓"; display: grid; place-items: center; border-color: var(--good); background: var(--good); color: #fff;
+  font-size: 0.7rem; line-height: 1; animation: tick var(--dur-2) var(--ease-out);
+}
+@keyframes tick { from { transform: scale(0.5); } }
+
+@media (min-width: 961px) {
+  .editor-host, .editor-fallback { height: clamp(360px, 100vh - 340px, 640px); }
+}
+@media (max-width: 640px) {
+  .submit-bar { padding: 10px 12px; }
+  #submit-btn { width: 100%; }
+  .toasts { bottom: 130px; }
+}
+/* A short screen (landscape phone, open keyboard) has no room to pin anything. */
+@media (max-height: 480px) {
+  html { scroll-padding-bottom: 0; }
+  .submit-bar { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress li::before { animation: none !important; }
+}

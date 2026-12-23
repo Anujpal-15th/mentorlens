@@ -8,6 +8,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/graphics.css">
+  <link rel="stylesheet" href="css/drawings.css">
+  <link rel="stylesheet" href="css/result.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.4'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
   <script type="module" src="js/result.js"></script>
 </head>
@@ -51,6 +54,10 @@
           </div>
           <div class="timeline">
             <label class="sr-only" for="scrubber">Step</label>
+            <div class="trace-split" id="trace-split" aria-hidden="true" hidden>
+              <i class="yours shared"></i><i class="right shared"></i><i class="yours after"></i><i class="right after"></i>
+              <svg viewBox="0 0 14 22" width="14" height="22" focusable="false"><path class="yours" d="M0 9C7 9 7 3 14 3"/><path class="right" d="M0 13C7 13 7 19 14 19"/></svg>
+            </div>
             <input type="range" id="scrubber" min="0" max="0" value="0" step="1">
             <div class="diff-marker" id="diff-marker" data-label="first difference" hidden></div>
           </div>

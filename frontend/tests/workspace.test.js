@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { missingFields, tabIndenter } from '../js/workspace.js';
+import { missingFields, steps, tabIndenter } from '../js/workspace.js';
 
 test('missingFieldsAreListedInPageOrder', () => {
   const ids = (p) => missingFields(p).map(([id]) => id);
@@ -21,4 +21,10 @@ test('tabIndentsUnlessEscapeCameFirst', () => {
   press('Escape');
   press('a');
   assert.equal(press('Tab'), true);
+});
+
+test('aStepTicksOnlyWhenAllItsFieldsAreFilled', () => {
+  const filled = (inputText, expectedText) => steps({ code: 'x', question: '', failingTest: { inputText, expectedText } });
+  assert.deepEqual(filled('a', ''), { code: true, question: false, test: false });
+  assert.deepEqual(filled('a', '1'), { code: true, question: false, test: true });
 });

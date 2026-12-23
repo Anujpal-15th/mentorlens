@@ -1,6 +1,6 @@
-// Landing page: the hero replay, scroll reveals and count-ups. Text goes through textContent only.
-import { api, el, icon, renderTopBar, highlight } from './ui.js';
-import { countUp, motionOK, reducedMotion } from './motion.js';
+// Landing page: the hero replay and the two-line drawings. Text goes through textContent only.
+import { api, el, svg, renderTopBar, highlight } from './ui.js';
+import { reducedMotion } from './motion.js';
 import { SAMPLE_CODE, SAMPLE_CORRECT_CODE } from './sample.js';
 
 renderTopBar('home');
@@ -11,8 +11,24 @@ if (api.token()) {
     a.textContent = a.dataset.signedInText;
   }
 }
-for (const host of document.querySelectorAll('[data-icon]')) host.append(icon(host.dataset.icon));
 const still = reducedMotion();
+
+/* ---------- Two-line drawings: your run (red) beside the correct run (green) ---------- */
+
+const line = (run, d) => svg('path', { class: `run ${run}`, d, pathLength: 1 });
+const ring = (x, y) => svg('circle', { class: 'ring', cx: x, cy: y, r: 7 });
+const label = (cls, x, y, text) => svg('text', { class: cls, x, y }, text);
+
+// "How it works": paste is one line, run records its steps, compare splits, a fix rejoins.
+const HOW = {
+  paste: () => [line('yours', 'M4 16H116')],
+  run: () => [svg('path', { class: 'ticks', d: 'M16 9v14M40 9v14M64 9v14M88 9v14M112 9v14' }), line('yours', 'M4 16H116')],
+  compare: () => [line('yours', 'M4 13H60C76 13 76 5 92 5H116'), line('good', 'M4 19H60C76 19 76 27 92 27H116'), ring(60, 16)],
+  fix: () => [line('yours', 'M4 5H30C46 5 46 13 62 13H116'), line('good', 'M4 19H116'), ring(62, 16)],
+};
+for (const item of document.querySelectorAll('.how [data-line]')) {
+  item.prepend(svg('svg', { class: 'lines', viewBox: '0 0 120 32', 'aria-hidden': 'true' }, HOW[item.dataset.line]()));
+}
 
 /* ---------- Hero replay ---------- */
 
@@ -46,10 +62,24 @@ const rows = ['left', 'right', 'total'].map((name) => {
   return { name, row, cells };
 });
 
+// One segment per step; the last one is followed by the two runs parting.
+const markX = (i) => 20 + 40 * i;
+const segments = STEPS.map((_, i) => {
+  const d = (y) => `M${i ? markX(i - 1) : 4} ${y}H${markX(i)}`;
+  return svg('g', {}, line('yours', d(29)), line('good', d(35)));
+});
+const split = svg('g', { class: 'fork' },
+  line('yours', 'M300 29C318 29 318 14 336 14H356'), line('good', 'M300 35C318 35 318 50 336 50H356'),
+  ring(markX(STEPS.length - 1), 32),
+  label('yours', 356, 9, 'your run'), label('good', 356, 63, 'correct run'), label('at', 288, 18, `step ${STEPS.length}`));
+document.getElementById('trace').append(svg('svg', { class: 'lines', viewBox: '0 0 360 66' },
+  svg('path', { class: 'ticks', d: STEPS.map((_, i) => `M${markX(i)} 24v16`).join('') }), segments, split));
+
 function show(index) {
   const step = STEPS[index];
-  const split = Boolean(step.correct);
-  demo.classList.toggle('is-split', split);
+  demo.classList.toggle('is-split', Boolean(step.correct));
+  segments.forEach((g, i) => g.classList.toggle('on', i <= index));
+  split.classList.toggle('on', Boolean(step.correct));
   document.getElementById('demo-step').textContent = `step ${index + 1} / ${STEPS.length}`;
   for (const lines of panes) lines.forEach((li, i) => li.classList.toggle('is-current', i + 1 === step.line));
   for (const { name, row, cells } of rows) {
@@ -97,21 +127,4 @@ for (const button of document.querySelectorAll('.demo-toggle button')) {
     demo.dataset.side = button.dataset.side;
     for (const other of button.parentNode.children) other.setAttribute('aria-pressed', String(other === button));
   });
-}
-
-/* ---------- Scroll reveal and count-up ---------- */
-
-if (motionOK()) {
-  const reveal = new IntersectionObserver((entries) => {
-    for (const { isIntersecting, target } of entries) {
-      if (!isIntersecting) continue;
-      reveal.unobserve(target);
-      target.classList.remove('pending');
-      target.querySelectorAll('[data-count]').forEach((n) => countUp(n, Number(n.dataset.count), n.dataset.prefix));
-    }
-  }, { threshold: 0.1 });
-  for (const node of document.querySelectorAll('[data-reveal]')) {
-    node.classList.add('pending');
-    reveal.observe(node);
-  }
 }

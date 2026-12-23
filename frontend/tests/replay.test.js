@@ -64,3 +64,12 @@ test('emptyRunDoesNotCrash', () => {
   assert.equal(r.total, 0);
   assert.equal(r.next().yours, null);
 });
+
+test('comparesRunsTheWayTheBackendDoes', () => {
+  const a = { variables: { seen: { x: 1, y: 2 }, mean: 0.1 + 0.2, n: [1, 2], constructor: 1 } };
+  const b = { variables: { seen: { y: 2, x: 1 }, mean: 0.3, n: [1, 3] } };
+  assert.deepEqual([...differingVariables(a, b)], ['n']);
+  // Within one run any change counts, however small.
+  assert.ok(changedVariables(b, a).has('mean'));
+  assert.ok(changedVariables(b, a).has('constructor'));
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PROVIDERS, validate, savedLine } from '../js/settings-model.js';
+import { PROVIDERS, validate, savedKey } from '../js/settings-model.js';
 import { createApi, TOKEN_KEY } from '../js/api.js';
 import { memoryStorage, fakeFetch } from './helpers.js';
 
@@ -12,6 +12,7 @@ test('providersAndTheirModelRules', () => {
     ['GEMINI', false, 'gemini-flash-latest'], ['OPENAI', true, ''],
     ['ANTHROPIC', false, 'claude-opus-5-6'], ['OPENROUTER', true, ''],
   ]);
+  for (const p of PROVIDERS) assert.ok(p.name && p.about, p.id); // shown on the provider cards
 });
 
 test('validateMatchesTheServerRules', () => {
@@ -31,13 +32,12 @@ test('validateMatchesTheServerRules', () => {
   assert.deepEqual(bad({ apiKey: ` ${key}\n` }), []); // pasted with stray whitespace at the ends
 });
 
-test('savedLineNamesTheProviderModelAndHint', () => {
-  assert.equal(savedLine({ provider: 'ANTHROPIC', model: 'claude-opus-5-6', hint: 'a1b2' }),
-    'Saved · Anthropic Claude · claude-opus-5-6 · ends in …a1b2');
-  assert.equal(savedLine({ provider: 'OPENROUTER', model: 'a/b', hint: 'zz99' }), 'Saved · OpenRouter · a/b · ends in …zz99');
-  assert.equal(savedLine(null), null);
-  assert.equal(savedLine({ provider: 'GEMINI', readable: false }), 'This key can no longer be read. Save it again.');
-  assert.match(savedLine({ provider: 'GEMINI', readable: true }), /^Saved/);
+test('savedKeyFillsTheStatusRow', () => {
+  assert.deepEqual(savedKey({ provider: 'ANTHROPIC', model: 'claude-opus-5-6', hint: 'a1b2' }),
+    { provider: 'Anthropic Claude', model: 'claude-opus-5-6', last4: 'a1b2', readable: true });
+  assert.equal(savedKey(null), null);
+  assert.equal(savedKey({ provider: 'GEMINI', readable: false }).readable, false);
+  assert.equal(savedKey({ provider: 'GEMINI' }).model, 'gemini-flash-latest');
 });
 
 test('aiKeyCallsUseTheContractRoutes', async () => {

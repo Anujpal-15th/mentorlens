@@ -5,16 +5,17 @@ import {
 } from './ui.js';
 import {
   readLocation, pollSubmission, progressView, resultView, lineDiff,
-  requestNextHint, topLevel, missingLevels, hintsForStorage, draftFromMeta,
+  requestNextHint, topLevel, missingLevels, hintsForStorage, draftFromMeta, varRows,
 } from './result-model.js';
-import { createReplay, differingVariables, changedVariables, differenceCallout } from './replay.js';
+import { createReplay, differingVariables, differenceCallout } from './replay.js';
 import { drawInto, kindOf } from './drawings.js';
 import { formatValue, scoreTone } from './format.js';
 import {
   buildSampleSubmission, sampleHint, SAMPLE_BANNER, SAMPLE_CODE,
   SAMPLE_QUESTION, SAMPLE_INPUT, SAMPLE_EXPECTED,
 } from './sample.js';
-import { reveal, expand } from './motion.js';
+import { reveal, expand, motionOK } from './motion.js';
+import { illustration } from './graphics.js';
 
 const $ = (id) => document.getElementById(id);
 const HINT_NAMES = ['Nudge', 'Pointer', 'Guided fix', 'Correct version'];
@@ -22,7 +23,7 @@ const HINT_NAMES = ['Nudge', 'Pointer', 'Guided fix', 'Correct version'];
 const S = {
   id: null, sample: false, meta: null, result: null, view: null, replay: null,
   studentCode: null, correctCode: null, hints: [], panes: [], timer: null, pauseAtDiff: false,
-  hintBusy: false, hintError: null, revealed: 1, hintsPainted: false,
+  hintBusy: false, hintError: null, revealed: 1, hintsPainted: false, shownIndex: null, glide: 0,
 };
 
 /* ---------------- Waiting, failed and error states ---------------- */
@@ -43,6 +44,7 @@ function renderStatus(sub) {
     }, el('span', { class: 'track-dot', 'aria-hidden': 'true' }, i < at ? '✓' : String(i + 1)), label)));
   if (v.state === 'failed') {
     $('status').replaceChildren(el('div', { class: 'card progress-card fade-in' },
+      illustration('error'),
       el('h1', {}, v.title),
       el('div', { style: { margin: '18px 0' } }, alertBox('error', v.detail)),
       el('div', { class: 'row', style: { justifyContent: 'center' } },
@@ -52,8 +54,8 @@ function renderStatus(sub) {
     return;
   }
   $('status').replaceChildren(el('div', { class: 'card progress-card', 'data-key': key },
-    spinner({ color: 'var(--accent)', width: '28px', height: '28px' }),
-    el('h1', { style: { marginTop: '14px' } }, v.state === 'queued' ? 'Waiting in the queue' : 'Analysing your solution'),
+    illustration('waiting'),
+    el('h1', {}, v.state === 'queued' ? 'Waiting in the queue' : 'Analysing your solution'),
     track,
     el('p', { class: 'progress-detail' }, v.detail),
     el('p', { class: 'progress-detail', style: { fontSize: '0.8rem', marginTop: '10px' } }, 'You can reload or come back to this page; it keeps checking the same submission.')));
@@ -85,6 +87,7 @@ async function resubmit(e) {
 
 function renderError(err, retry) {
   $('status').replaceChildren(el('div', { class: 'card progress-card fade-in' },
+    illustration('error'),
     el('h1', {}, err.status === 404 ? 'Submission not found' : 'Could not load this result'),
     el('div', { style: { margin: '18px 0' } }, alertBox('error', err.message || 'Something went wrong.')),
     el('div', { class: 'row', style: { justifyContent: 'center' } },
@@ -192,14 +195,13 @@ function buildPanes() {
   $('panes').replaceChildren(...S.panes.map((p) => p.root));
 }
 
-function renderPane(p, c) {
+function renderPane(p, c, fresh) {
   const mine = p.side === 'yours';
   const step = mine ? c.yours : c.correct;
   const prev = mine ? c.previousYours : c.previousCorrect;
   const held = mine ? c.yoursHeld : c.correctHeld;
   const other = mine ? c.correct : c.yours;
   const diffs = S.panes.length > 1 ? differingVariables(step, other) : new Set();
-  const changed = held ? new Set() : changedVariables(prev, step);
   const line = step ? Number(step.line) : null;
 
   p.items.forEach((li, i) => li.classList.toggle('is-current', i + 1 === line));
@@ -218,9 +220,13 @@ function renderPane(p, c) {
 
   const vars = (step && step.variables) || {};
   const names = Object.keys(vars);
-  p.varsBody.replaceChildren(...(names.length ? names.map((n) => el('tr', {
-    class: [changed.has(n) ? 'is-changed' : '', diffs.has(n) ? 'is-differs' : ''].join(' ').trim() || null,
-  }, el('th', { scope: 'row', title: n }, n), el('td', {}, formatValue(vars[n])))) : [el('tr', {}, el('td', { class: 'vars-empty', colspan: 2 }, 'No variables yet.'))]));
+  const rows = varRows(prev, step, held).map((v) => el('tr', {
+    class: [v.changed ? 'is-changed' : '', v.changed && fresh ? 'is-fresh' : '', diffs.has(v.name) ? 'is-differs' : ''].join(' ').trim() || null,
+  }, el('th', { scope: 'row', title: v.name }, v.name), el('td', {},
+    v.was === null ? null : el('span', { class: 'was' },
+      el('span', { class: 'sr-only' }, 'was '), v.was, el('span', { 'aria-hidden': 'true' }, ' → '), el('span', { class: 'sr-only' }, ', now ')),
+    v.value)));
+  p.varsBody.replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { class: 'vars-empty', colspan: 2 }, 'No variables yet.'))]));
 
   let drawn = 0;
   for (const n of names) {
@@ -242,8 +248,45 @@ function renderPane(p, c) {
 
 /* ---------------- Replay controls ---------------- */
 
+function stopGlide() {
+  if (!S.glide) return;
+  cancelAnimationFrame(S.glide);
+  S.glide = 0;
+  const sc = $('scrubber');
+  sc.step = '1';
+  sc.value = String(S.replay.current().index);
+}
+
+// The page already shows the target step; only the scrubber thumb travels there.
+function glide(from) {
+  const to = S.replay.current().index;
+  if (from === to || !motionOK()) return;
+  const sc = $('scrubber');
+  const start = performance.now();
+  sc.step = 'any';
+  sc.value = String(from);
+  const frame = (now) => {
+    const t = Math.min(Math.max(now - start, 0) / 420, 1); // --dur-3
+    sc.value = String(from + (to - from) * (1 - (1 - t) ** 3));
+    if (t < 1) S.glide = requestAnimationFrame(frame);
+    else stopGlide();
+  };
+  S.glide = requestAnimationFrame(frame);
+}
+
+function jumpToDifference() {
+  setPlaying(false);
+  const from = S.replay.current().index;
+  S.replay.jumpToDifference();
+  render();
+  glide(from);
+}
+
 function render() {
+  stopGlide();
   const c = S.replay.current();
+  const fresh = c.index !== S.shownIndex; // flash a change once, not again on a redraw of the same step
+  S.shownIndex = c.index;
   $('step-counter').textContent = `Step ${c.step} / ${c.total}`;
   const sc = $('scrubber');
   sc.value = String(c.index);
@@ -254,7 +297,7 @@ function render() {
   $('btn-next').disabled = $('btn-last').disabled = c.isLast;
   if (focused?.disabled && focused.closest('#replay')) sc.focus({ preventScroll: true });
   $('btn-jump').classList.toggle('btn-primary', !c.atDifference);
-  for (const p of S.panes) renderPane(p, c);
+  for (const p of S.panes) renderPane(p, c, fresh);
   const callout = $('callout');
   if (callout) callout.classList.toggle('is-at', c.atDifference);
   $('diff-marker').classList.toggle('is-at', c.atDifference);
@@ -295,8 +338,9 @@ function wireControls() {
   $('btn-last').addEventListener('click', act(() => S.replay.last()));
   $('btn-play').addEventListener('click', () => setPlaying(!S.timer));
   $('speed').addEventListener('change', () => { if (S.timer) setPlaying(true); });
+  for (const type of ['pointerdown', 'keydown']) $('scrubber').addEventListener(type, stopGlide);
   $('scrubber').addEventListener('input', (e) => { setPlaying(false); S.replay.goTo(Number(e.target.value)); render(); });
-  $('btn-jump').addEventListener('click', act(() => S.replay.jumpToDifference()));
+  $('btn-jump').addEventListener('click', jumpToDifference);
   for (const b of $('pane-toggle').children) b.addEventListener('click', () => {
     $('panes').dataset.show = b.dataset.show;
     for (const o of $('pane-toggle').children) o.setAttribute('aria-pressed', String(o === b));
@@ -310,9 +354,9 @@ function wireControls() {
     const map = {
       ArrowRight: () => S.replay.next(), ArrowLeft: () => S.replay.back(),
       Home: () => S.replay.first(), End: () => S.replay.last(),
-      d: () => S.replay.jumpToDifference(), D: () => S.replay.jumpToDifference(),
     };
     if (e.key === ' ') { e.preventDefault(); setPlaying(!S.timer); return; }
+    if (e.key === 'd' || e.key === 'D') { e.preventDefault(); jumpToDifference(); return; }
     if (map[e.key]) { e.preventDefault(); act(map[e.key])(); }
   });
 }
@@ -352,6 +396,8 @@ function renderReplay() {
     marker.style.left = `calc(16px + 9px + (100% - 32px - 18px) * ${pct})`;
     marker.dataset.label = `step ${S.replay.differenceIndex + 1}`;
     marker.hidden = false;
+    $('trace-split').style.setProperty('--at', String(pct));
+    $('trace-split').removeAttribute('hidden');
   }
   buildPanes();
   $('pane-toggle').hidden = !side;
