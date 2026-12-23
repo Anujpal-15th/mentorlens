@@ -128,6 +128,33 @@ class MeApiTest {
         assertThat(stored().aiKeyCipher).isNull();
     }
 
+    private static final String NO_REUSE = "apiKey is required: there is no readable saved key for this provider";
+
+    @Test
+    void modelCanBeChangedWithoutSendingTheKeyAgain() throws Exception {
+        call(saving(keyJson("OPENAI", "m1", KEY)), 200);
+        String cipher = stored().aiKeyCipher;
+
+        assertThat(call(saving("{\"provider\":\"OPENAI\",\"model\":\"m2\"}"), 200)).isEqualTo(
+                M.readTree("{\"provider\":\"OPENAI\",\"model\":\"m2\",\"hint\":\"a1b2\",\"readable\":true}"));
+        assertThat(stored().aiKeyCipher).isEqualTo(cipher);
+    }
+
+    @Test
+    void savedKeyIsNotReusedForAnotherProviderOrWhenUnreadable() throws Exception {
+        String geminiOnly = "{\"provider\":\"GEMINI\"}";
+        assertThat(call(saving(geminiOnly), 400).get("error").asString()).isEqualTo(NO_REUSE);
+
+        call(saving(keyJson("OPENAI", "m1", KEY)), 200);
+        assertThat(call(saving(geminiOnly), 400).get("error").asString()).isEqualTo(NO_REUSE);
+        assertThat(stored().aiProvider).isEqualTo(AiProvider.OPENAI);
+
+        breakStoredKey();
+        assertThat(call(saving("{\"provider\":\"OPENAI\",\"model\":\"m2\"}"), 400).get("error").asString())
+                .isEqualTo(NO_REUSE);
+        assertThat(stored().aiModel).isEqualTo("m");
+    }
+
     @Test
     void deleteRemovesEverything() throws Exception {
         call(saving(keyJson("GEMINI", null, KEY)), 200);

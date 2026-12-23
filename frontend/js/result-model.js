@@ -38,6 +38,15 @@ export async function pollSubmission(api, id, { onUpdate = () => {}, sleep = def
   }
 }
 
+export const STAGES = ['Queued', 'Running your code', 'Writing feedback', 'Comparing runs'];
+// What the server reports while RUNNING; an older server sends no stage, which counts as the first one.
+const RUNNING = {
+  __proto__: null,
+  RUNNING_CODE: { at: 1, detail: 'Recording your run step by step.' },
+  WRITING_FEEDBACK: { at: 2, detail: 'The AI is reading your run and writing a correct version. This is usually the longest step.' },
+  COMPARING: { at: 3, detail: 'Running the correct version and looking for the first step where the two part.' },
+};
+
 export function progressView(sub) {
   switch (sub && sub.status) {
     case 'QUEUED': {
@@ -49,7 +58,7 @@ export function progressView(sub) {
       };
     }
     case 'RUNNING':
-      return { state: 'running', title: 'Running', detail: 'Recording your run step by step and checking it against a verified correct run.' };
+      return { state: 'running', title: 'Running', ...(RUNNING[sub.stage] || RUNNING.RUNNING_CODE) };
     case 'DONE':
       return { state: 'done', title: 'Done', detail: 'Analysis complete.' };
     case 'FAILED':

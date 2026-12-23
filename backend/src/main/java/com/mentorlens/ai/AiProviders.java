@@ -11,7 +11,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The one step that differs per provider: send a prompt, get the reply text. URLs are constants, never
- * user input. Throws on an HTTP or network failure; returns "" when the reply has no text.
+ * user input. Throws on an HTTP or network failure; returns "" when the reply has no text
+ * or did not finish normally (length limit, safety block, refusal), so a cut-off reply is never passed on.
  */
 @Component
 public class AiProviders {
@@ -60,7 +61,9 @@ public class AiProviders {
                 .retrieve().body(JsonNode.class);
         StringBuilder sb = new StringBuilder();
         if (resp == null) return "";
-        for (JsonNode p : resp.path("candidates").path(0).path("content").path("parts")) {
+        JsonNode candidate = resp.path("candidates").path(0);
+        if (cutOff(candidate.path("finishReason"), "STOP")) return "";
+        for (JsonNode p : candidate.path("content").path("parts")) {
             sb.append(p.path("text").asString(""));
         }
         return sb.toString();
@@ -71,7 +74,9 @@ public class AiProviders {
                 .header("Authorization", "Bearer " + key.apiKey())
                 .body(Map.of("model", key.model(), "messages", userMessage(prompt)))
                 .retrieve().body(JsonNode.class);
-        return resp == null ? "" : resp.path("choices").path(0).path("message").path("content").asString("");
+        if (resp == null) return "";
+        JsonNode choice = resp.path("choices").path(0);
+        return cutOff(choice.path("finish_reason"), "stop") ? "" : choice.path("message").path("content").asString("");
     }
 
     private String anthropic(AiKey key, String prompt) {
@@ -80,11 +85,18 @@ public class AiProviders {
                 .header("anthropic-version", "2026-10-21")
                 .body(Map.of("model", key.model(), "max_tokens", ANTHROPIC_MAX_TOKENS, "messages", userMessage(prompt)))
                 .retrieve().body(JsonNode.class);
-        if (resp == null || "refusal".equals(resp.path("stop_reason").asString(""))) return "";
+        if (resp == null || cutOff(resp.path("stop_reason"), "end_turn")) return "";
+        StringBuilder sb = new StringBuilder(); // one answer can span several text blocks
         for (JsonNode block : resp.path("content")) {
-            if ("text".equals(block.path("type").asString(""))) return block.path("text").asString("");
+            if ("text".equals(block.path("type").asString(""))) sb.append(block.path("text").asString(""));
         }
-        return "";
+        return sb.toString();
+    }
+
+    /** True when the provider names a stop reason other than the normal one. */
+    private static boolean cutOff(JsonNode reason, String normal) {
+        String r = reason.asString("");
+        return !r.isEmpty() && !r.equals(normal);
     }
 
     private static List<Map<String, String>> userMessage(String prompt) {

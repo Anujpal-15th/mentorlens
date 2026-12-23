@@ -58,6 +58,19 @@ class AuthApiTest {
     }
 
     @Test
+    void emailCaseAndOuterSpacesDoNotMatterWhateverTheServerLocale() throws Exception {
+        var before = java.util.Locale.getDefault();
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"));
+        try {
+            call("register", "  IRIS@X.com ", "password123").andExpect(status().isOk());
+            call("login", "iris@x.com", "password123").andExpect(status().isOk());
+            call("register", "iris@x.com", "password123").andExpect(status().isBadRequest());
+        } finally {
+            java.util.Locale.setDefault(before);
+        }
+    }
+
+    @Test
     void shortPasswordAtLoginIs401NotValidationError() throws Exception {
         call("register", "u4@x.com", "password123").andExpect(status().isOk());
         call("login", "u4@x.com", "short").andExpect(status().isUnauthorized());

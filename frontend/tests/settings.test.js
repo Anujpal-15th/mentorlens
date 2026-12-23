@@ -63,3 +63,11 @@ test('aiKeyCallsUseTheContractRoutes', async () => {
   assert.deepEqual(JSON.parse(fetch.calls[2].body), { provider: 'GEMINI', apiKey: key });
   assert.equal(fetch.calls[0].headers.Authorization, 'Bearer t');
 });
+
+test('modelCanChangeWithoutTypingTheKeyAgain', () => {
+  const form = { provider: 'OPENAI', model: 'some-model', apiKey: '' };
+  assert.deepEqual(validate(form, { provider: 'OPENAI', readable: true }), {});
+  assert.ok(validate(form, { provider: 'OPENAI', readable: false }).apiKey);
+  assert.ok(validate(form, { provider: 'GEMINI', readable: true }).apiKey);
+  assert.ok(validate(form).apiKey);
+});

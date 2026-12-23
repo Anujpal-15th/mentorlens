@@ -39,7 +39,7 @@ class MeController {
                     message = "must be GEMINI, OPENAI, ANTHROPIC or OPENROUTER") String provider,
             @Pattern(regexp = "[A-Za-z0-9._:/-]{0,100}",
                     message = "must be at most 100 letters, digits or . _ : / -") String model,
-            @NotNull(message = "is required")
+            // may be left out to keep the saved key, when only the model changes
             @Pattern(regexp = "[\\x21-\\x7E]{10,300}",
                     message = "must be 10 to 300 characters with no spaces") String apiKey) {
         @Override
@@ -77,7 +77,14 @@ class MeController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "model is required for this provider");
         }
         User u = user(jwt);
-        u.setAiKey(provider, model, crypto.encrypt(r.apiKey(), u.id), r.apiKey().substring(r.apiKey().length() - 4));
+        if (r.apiKey() != null) {
+            u.setAiKey(provider, model, crypto.encrypt(r.apiKey(), u.id), r.apiKey().substring(r.apiKey().length() - 4));
+        } else if (u.aiProvider == provider && readable(u)) { // never hand a key to another provider
+            u.setAiKey(provider, model, u.aiKeyCipher, u.aiKeyHint);
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "apiKey is required: there is no readable saved key for this provider");
+        }
         return ai(users.save(u));
     }
 

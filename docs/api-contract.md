@@ -83,6 +83,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
 {
   "status": "DONE",
   "queuePosition": 0,
+  "stage": null,
   "error": null,
   "result": {
     "outcome": "NORMAL",
@@ -110,6 +111,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
 Field rules:
 - `language` is `python` for now.
 - `status` is one of `QUEUED`, `RUNNING`, `DONE`, `FAILED`. `result` is `null` until `DONE`. `queuePosition` is `0` once it is no longer waiting.
+- `stage` says what a `RUNNING` submission is doing: `RUNNING_CODE`, `WRITING_FEEDBACK` or `COMPARING`. It is `null` for every other status.
 - `error` is `null` unless `status` is `FAILED`, when it is a message string.
 - `outcome` is one of `NORMAL`, `EXCEPTION`, `TIMED_OUT`, `TRUNCATED`, `UNSUPPORTED`. `UNSUPPORTED` means the question type is not supported yet.
 - `score` is a code quality score, a whole number from 0 to 100. It is `null` when no checked AI reply is available, or when the AI reported issues and none could be used. It is a guide, not a grade.
@@ -166,7 +168,7 @@ Response: HTTP 200 with the `ai` object.
 ```
 
 - `provider` is one of `GEMINI`, `OPENAI`, `ANTHROPIC`, `OPENROUTER`.
-- `apiKey` is 10 to 300 printable ASCII characters with no whitespace.
+- `apiKey` is 10 to 300 printable ASCII characters with no whitespace. It may be left out when a readable key for the same provider is already saved, for example to change only the model. Otherwise leaving it out gives `400`.
 - `model` is at most 100 characters of letters, digits and `. _ : / -`. It is required for `OPENAI` and `OPENROUTER`. When left out or empty, `GEMINI` uses `gemini-flash-latest` and `ANTHROPIC` uses `claude-opus-5-6`.
 - Anything else is HTTP 400 with `{ "error": "message" }`.
 
@@ -197,11 +199,14 @@ HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a m
 | Invalid input, such as empty code, an unknown language, a NUL character in a text field, or a malformed body | HTTP 400 with `{ "error": "message" }` |
 | No token, or an invalid one | HTTP 401 with `{ "error": "message" }` |
 | Valid token for a user that does not exist | `POST /api/submissions` and `/api/me`: HTTP 401 with `{ "error": "message" }`. `GET` on a submission or its hints: HTTP 404 with `{ "error": "message" }` |
+| Wrong email or password at login | HTTP 401 with `{ "error": "message" }` |
+| Unknown path | HTTP 404 with `{ "error": "message" }`. Outside `/api/auth/**`, a request without a valid token gets 401 first |
 | Submission id does not exist or belongs to another student | HTTP 404 with `{ "error": "message" }` |
 | Wrong HTTP method | HTTP 405 with `{ "error": "message" }` |
 | Request body over 256 KB | HTTP 413 with `{ "error": "message" }` |
 | `Content-Type` is not JSON | HTTP 415 with `{ "error": "message" }` |
 | A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too), or more than 5 key tests in a minute by one student or 30 by all students | HTTP 429 with `{ "error": "message" }` |
+| The limit on `/api/auth/**` requests from one address, among the 429 cases above | Also sends `Retry-After: 60` (seconds). The other 429 cases send no `Retry-After` |
 | Unexpected server error | HTTP 500 with `{ "error": "message" }` |
 | The runner failed while processing | The check call returns `status` `FAILED` with `error` set. Not an HTTP error. |
 | Only the AI failed | The real result and trace, with `explanation` set to `null` |
@@ -251,5 +256,11 @@ Response:
 `event` is one of `call`, `line`, `return`.
 
 Every step's `line` must be sent as an integer. A reply with a missing, null or non-numeric `line` cannot be parsed, and the submission ends as `FAILED`.
+
+Every step needs `step`, `line`, `event`, `function` and `variables`. `output` must be present when `outcome` is `NORMAL` (`null` is allowed). Extra fields are ignored.
+
+The whole reply is at most 5 MB and must arrive within 30 seconds, so the runner needs its own shorter time limit and should cut a long trace and report `TRUNCATED`.
+
+The reply must be valid JSON. Python's `json.dumps` writes `Infinity` and `NaN`, which are not JSON, so send those values as the strings `"inf"`, `"-inf"` and `"nan"`.
 
 `variables` must not include `self` or memory addresses (such as `<Foo object at 0x7f...>`). They differ between runs and would show up as false differences.

@@ -62,3 +62,11 @@ Requested by Anuj. Wave 1 is the frontend, wave 2 the backend. Each agent owns i
 | 8 | Comparison | RunComparer, Step, FirstDifference |
 | 9 | Runner client | HttpRunnerClient, RunResult, RunnerClient |
 | 10 | Platform | ApiExceptionHandler, HealthController, NoNul, SecurityConfig, BodyLimitFilter, AuthRateLimitFilter, application.properties, docs/api-contract.md, backend/README.md |
+
+## Wave 2 result
+- **Built:** all 10 backend jobs, by 10 agents in private copies. All ten changes merged without conflicts.
+- **Planner's integration:** a re-queued row clears its stage; Settings can change the model without typing the key again; the runner's new limits are in the contract; the result page's progress steps follow the real `stage`.
+- **Biggest fix:** the comparison no longer reports a false first difference when the correct version has extra or fewer lines.
+- **Tests:** backend 188 → 219, frontend 77 → 79.
+- **Not checked:** the new AI prompt against a real provider, and the runner client against a real runner.
+- **Known limit:** when the two versions have different line numbers, the replay still lines the runs up by step number, so the correct pane can show a different moment.

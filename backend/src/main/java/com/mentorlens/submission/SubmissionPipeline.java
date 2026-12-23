@@ -9,6 +9,7 @@ import com.mentorlens.auth.User;
 import com.mentorlens.compare.RunComparer;
 import com.mentorlens.runner.RunResult;
 import com.mentorlens.runner.RunnerClient;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -20,6 +21,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -48,78 +51,119 @@ public class SubmissionPipeline {
     private final RunnerClient runner;
     private final AiClient ai;
     private final KeyCrypto crypto;
+    private final EntityManager entities;
+    private final TransactionTemplate transaction;
     private final RunComparer comparer = new RunComparer();
     private int globalDailyLimit;
 
     SubmissionPipeline(SubmissionRepository submissions, RunnerClient runner, AiClient ai, KeyCrypto crypto,
+                       EntityManager entities, PlatformTransactionManager transactions,
                        @Value("${app.ai.global-daily-limit:300}") int globalDailyLimit) {
         this.globalDailyLimit = globalDailyLimit;
         this.submissions = submissions;
         this.runner = runner;
         this.ai = ai;
         this.crypto = crypto;
+        this.entities = entities;
+        this.transaction = new TransactionTemplate(transactions);
     }
 
     public void process(UUID id) {
         Submission s = submissions.findById(id).orElseThrow();
-        String input = s.getFailingInput();
-        JsonNode expected = parseExpected(s.getFailingExpected());
-        RunResult run = run(s.getCode(), input);
-        boolean passed = isCorrect(run, expected);
-        ObjectNode result = realRun(run, passed, expected);
+        try {
+            saveStage(s, "RUNNING_CODE");
+            JsonNode expected = parseExpected(s.getFailingExpected());
+            RunResult run = run(s.getCode(), s.getFailingInput());
+            boolean passed = isCorrect(run, expected);
+            ObjectNode result = realRun(run, passed, expected);
+            boolean wantsAi = !passed && !"UNSUPPORTED".equals(run.outcome());
+            result.put("ownKeyProblem", wantsAi ? explain(s, run, expected, result) : null);
+            finish(s, result);
+        } finally {
+            saveStage(s, null); // does nothing after finish(); clears the stage when something above threw
+        }
+    }
 
-        boolean wantsAi = !passed && !"UNSUPPORTED".equals(run.outcome());
+    /**
+     * Writes only the stage column, and only while the row is RUNNING, so it cannot undo another change.
+     * The stage is also kept on the entity, because the later full saves write it too.
+     */
+    private void saveStage(Submission s, String stage) {
+        s.setStage(stage);
+        try {
+            transaction.executeWithoutResult(tx -> entities
+                    .createQuery("update Submission s set s.stage = :stage where s.id = :id"
+                            + " and s.status = com.mentorlens.submission.SubmissionStatus.RUNNING")
+                    .setParameter("stage", stage)
+                    .setParameter("id", s.getId())
+                    .executeUpdate());
+        } catch (RuntimeException e) { // only a progress label: never fail the submission or hide the real error
+            log.warn("Could not save the stage", e);
+        }
+    }
+
+    private void finish(Submission s, ObjectNode result) {
+        s.setResultJson(MAPPER.writeValueAsString(result));
+        s.setStatus(SubmissionStatus.DONE);
+        s.setStage(null);
+        submissions.save(s);
+    }
+
+    /** Adds the AI fields to the result if there is a checked reply. Returns the problem with the student's key, or null. */
+    private String explain(Submission s, RunResult run, JsonNode expected, ObjectNode result) {
         AiKey own = null;
-        String ownKeyProblem = null;
-        User owner = wantsAi ? submissions.findOwner(id) : null;
+        User owner = submissions.findOwner(s.getId());
         if (owner != null && owner.getAiKeyCipher() != null) {
             try {
                 own = new AiKey(owner.getAiProvider(), owner.getAiModel(),
                         crypto.decrypt(owner.getAiKeyCipher(), owner.getId()));
             } catch (RuntimeException e) {
                 log.warn("A saved AI key cannot be read; skipping the AI");
-                ownKeyProblem = "UNREADABLE"; // never fall back to the server's key
+                return "UNREADABLE"; // never fall back to the server's key
             }
         }
-        if (wantsAi && ownKeyProblem == null && underDailyLimit(id, own != null)) {
-            // saved before the call so a crash or a concurrent worker still sees this use
-            s.setAiUsedAt(Instant.now());
-            s.setOwnKey(own != null);
-            submissions.save(s);
-            Optional<AiFeedback> reply = Optional.empty();
-            try {
-                reply = own == null
-                        ? ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run)
-                        : ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run, own);
-            } catch (AiCallException e) { // only the own-key call throws
-                ownKeyProblem = e.problem;
-                if (!"UNAVAILABLE".equals(e.problem)) {
-                    s.setAiUsedAt(null); // the provider refused the key or had no credit: not a daily use
-                }
-            }
-            if (reply.isPresent()) {
-                AiFeedback fb = reply.get();
-                RunResult correct = keepsMethod(s.getCode(), fb.correctCode())
-                    ? tryRun(fb.correctCode(), input) : null;
-                if (correct != null && isCorrect(correct, expected)) {
-                    addFeedback(result, fb, run, correct);
-                    if (submissions.isExplanationOnly(id)) { // pilot: no correct run or first difference
-                        result.putNull("correctTrace");
-                        result.putNull("firstDifference");
-                    }
-                    s.setCorrectCode(fb.correctCode());
-                    s.setHintsJson(MAPPER.writeValueAsString(fb.hints()));
-                    s.setHintLevel(1); // the result already shows hint 1
-                } else {
-                    result.put("noCheckedExplanation", true);
-                }
-            }
+        if (!underDailyLimit(s.getId(), own != null)) {
+            return null;
         }
-
-        result.put("ownKeyProblem", ownKeyProblem);
-        s.setResultJson(MAPPER.writeValueAsString(result));
-        s.setStatus(SubmissionStatus.DONE);
+        saveStage(s, "WRITING_FEEDBACK");
+        // saved before the call so a crash or a concurrent worker still sees this use
+        s.setAiUsedAt(Instant.now());
+        s.setOwnKey(own != null);
         submissions.save(s);
+        Optional<AiFeedback> reply;
+        try {
+            reply = own == null
+                    ? ai.review(s.getQuestion(), s.getCode(), s.getFailingInput(), s.getFailingExpected(), run)
+                    : ai.review(s.getQuestion(), s.getCode(), s.getFailingInput(), s.getFailingExpected(), run, own);
+        } catch (AiCallException e) { // only the own-key call throws
+            if (!"UNAVAILABLE".equals(e.problem)) {
+                s.setAiUsedAt(null); // the provider refused the key or had no credit: not a daily use
+            }
+            return e.problem;
+        }
+        reply.ifPresent(fb -> addIfChecked(s, fb, run, expected, result));
+        return null;
+    }
+
+    /** Runs the AI's correct version: its reply is shown only if that version gives the expected answer. */
+    private void addIfChecked(Submission s, AiFeedback fb, RunResult run, JsonNode expected, ObjectNode result) {
+        RunResult correct = null;
+        if (keepsMethod(s.getCode(), fb.correctCode())) {
+            saveStage(s, "COMPARING");
+            correct = tryRun(fb.correctCode(), s.getFailingInput());
+        }
+        if (correct == null || !isCorrect(correct, expected)) {
+            result.put("noCheckedExplanation", true);
+            return;
+        }
+        addFeedback(result, fb, run, correct);
+        if (submissions.isExplanationOnly(s.getId())) { // pilot: no correct run or first difference
+            result.putNull("correctTrace");
+            result.putNull("firstDifference");
+        }
+        s.setCorrectCode(fb.correctCode());
+        s.setHintsJson(MAPPER.writeValueAsString(fb.hints()));
+        s.setHintLevel(1); // the result already shows hint 1
     }
 
     private RunResult run(String code, String input) {

@@ -268,6 +268,42 @@ class SubmissionApiTest {
     }
 
     @Test
+    void stageIsReturnedOnlyWhileRunning() throws Exception {
+        String token = register("s1@x.com");
+        for (SubmissionStatus state : SubmissionStatus.values()) {
+            Submission s = row("s1@x.com", state, Instant.now());
+            s.setStage("COMPARING"); // a leftover value must not leak once the row is no longer RUNNING
+            submissions.save(s);
+            try {
+                mvc.perform(get("/api/submissions/" + s.getId()).header("Authorization", token))
+                    .andExpect(jsonPath("$.stage").value(state == SubmissionStatus.RUNNING
+                        ? Matchers.is("COMPARING") : Matchers.nullValue()));
+            } finally {
+                submissions.delete(s);
+            }
+        }
+    }
+
+    @Test
+    void rowsSharingATimestampShareAQueuePosition() throws Exception {
+        String token = register("s2@x.com");
+        Instant same = Instant.parse("2000-01-01T00:00:00.123456Z"); // older than any other queued row
+        Submission a = row("s2@x.com", SubmissionStatus.QUEUED, same);
+        Submission b = row("s2@x.com", SubmissionStatus.QUEUED, same);
+        Submission later = row("s2@x.com", SubmissionStatus.QUEUED, same.plusSeconds(1));
+        try {
+            for (Submission s : new Submission[] {a, b, later}) {
+                mvc.perform(get("/api/submissions/" + s.getId()).header("Authorization", token))
+                    .andExpect(jsonPath("$.queuePosition").value(s == later ? 3 : 1));
+            }
+        } finally {
+            submissions.delete(a);
+            submissions.delete(b);
+            submissions.delete(later);
+        }
+    }
+
+    @Test
     void listIsEmptyForANewStudentAndNeedsAToken() throws Exception {
         mvc.perform(get("/api/submissions").header("Authorization", register("l1@x.com")))
             .andExpect(status().isOk()).andExpect(content().json("[]", JsonCompareMode.STRICT));

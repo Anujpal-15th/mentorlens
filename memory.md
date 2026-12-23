@@ -172,8 +172,14 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **Process:** Anuj wants 10 frontend and 10 backend agents in each run, focused on graphics and motion. Each agent owns its own files, and the brief is in `docs/company/round-4.md`.
 - **Design idea:** two lines run together and part at the first difference. The student's line is red and on top, the correct one is green, and a ring marks the split. `js/graphics.js` draws the empty, waiting, error, offline, locked and done states with it.
 - **Wave 1, frontend (done):** landing hero, dashboard activity calendar, split timeline and old → new values in the replay, sliding array pointers, two-part login, workspace tick marks with a fixed submit bar, provider cards in Settings, page transitions, a 404 page, and `tests/pages.test.js`, which checks every page.
-- **Wave 2, backend:** 10 agents, not started yet.
-- **Tests:** frontend 77.
+- **Wave 2, backend (done, branch `anuj-iteration-4-backend`):**
+  - `GET /api/submissions/{id}` returns the real `stage`, and the progress steps use it.
+  - The first-difference finder copes with extra or missing lines and recursion.
+  - The server finishes or re-queues work when it shuts down.
+  - Cut-off AI replies are rejected, and the prompt asks for simpler hints.
+  - The runner client names the wrong field in its log. The reply limits are in `docs/api-contract.md`, for Aryan.
+- **Design:** Anuj found the look poor on 23 Dec and chose "clean and professional" (like Stripe, Notion or Apple). He rejected an exam-paper, a railway and a signals theme. A new clean direction is being drafted.
+- **Tests:** backend 219, frontend 79.
 
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.

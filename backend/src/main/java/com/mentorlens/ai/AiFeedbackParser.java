@@ -3,7 +3,10 @@ package com.mentorlens.ai;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Turns the model's text into a validated AiFeedback, or empty. */
@@ -13,7 +16,7 @@ public class AiFeedbackParser {
     public static Optional<AiFeedback> parse(String text, int codeLines) {
         if (text == null) return Optional.empty();
         try {
-            JsonNode root = MAPPER.readTree(stripFence(text.trim()));
+            JsonNode root = findReply(text);
             String correctCode = str(root.get("correctCode"));
             JsonNode ex = root.path("explanation");
             JsonNode cx = root.path("complexity");
@@ -57,10 +60,20 @@ public class AiFeedbackParser {
         return n != null && n.isString() && !n.asString().isBlank() ? n.asString() : null;
     }
 
-    private static String stripFence(String t) {
-        if (!t.startsWith("```")) return t;
-        int nl = t.indexOf('\n');
-        int end = t.lastIndexOf("```");
-        return nl < 0 || end <= nl ? t : t.substring(nl + 1, end).trim();
+    /**
+     * The first JSON object with a correctCode key. Providers may put a code fence or other text around it.
+     * A cut-off reply has no such complete object, so it is still rejected.
+     */
+    private static JsonNode findReply(String text) {
+        ObjectReader reader = MAPPER.reader().without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        for (int at = text.indexOf('{'); at >= 0; at = text.indexOf('{', at + 1)) {
+            try {
+                JsonNode node = reader.readTree(text.substring(at));
+                if (node.has("correctCode")) return node;
+            } catch (JacksonException e) {
+                // this brace did not start a JSON object; try the next one
+            }
+        }
+        return MAPPER.missingNode();
     }
 }

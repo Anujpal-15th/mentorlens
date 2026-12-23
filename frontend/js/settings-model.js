@@ -27,7 +27,8 @@ export const PROVIDERS = [
 export const provider = (id) => PROVIDERS.find((p) => p.id === id);
 
 // Returns {field: message} for every invalid field; {} means the form can be sent.
-export function validate({ provider: id, model = '', apiKey = '' }) {
+// The key may stay empty when a readable one is saved for the same provider: only the model changes then.
+export function validate({ provider: id, model = '', apiKey = '' }, saved = null) {
   const errors = {};
   const p = provider(id);
   const m = model.trim();
@@ -36,7 +37,8 @@ export function validate({ provider: id, model = '', apiKey = '' }) {
   if (!m && p?.modelRequired) errors.model = `Enter a model name for ${p.name}.`;
   else if (m.length > 100) errors.model = 'Use at most 100 characters.';
   else if (m && !/^[A-Za-z0-9._:/-]+$/.test(m)) errors.model = 'Use only letters, digits and . _ : / - (no spaces).';
-  if (!key) errors.apiKey = 'Enter your API key.';
+  const keepsKey = saved?.provider === id && saved.readable !== false;
+  if (!key) { if (!keepsKey) errors.apiKey = 'Enter your API key.'; }
   else if (/\s/.test(key)) errors.apiKey = 'An API key has no spaces or line breaks.';
   else if (key.length < 10 || key.length > 300) errors.apiKey = 'An API key is 10 to 300 characters long.';
   return errors;

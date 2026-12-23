@@ -595,6 +595,69 @@ class SubmissionPipelineTest {
         assertThat(result(process("[1,2]")).get("score").asInt()).isEqualTo(100);
     }
 
+    private Submission claimed() {
+        Submission s = submit("[1,2]");
+        submissions.claim(s.getId());
+        return s;
+    }
+
+    private Submission stored(Submission s) {
+        return submissions.findById(s.getId()).orElseThrow();
+    }
+
+    @Test
+    void stageIsSavedBeforeEachSlowStepAndClearedAtTheEnd() {
+        Submission s = claimed();
+        List<String> seen = new java.util.ArrayList<>();
+        when(runner.run(STUDENT, IN)).thenAnswer(i -> {
+            seen.add(stored(s).stage);
+            return run("NORMAL", "[]", steps(1));
+        });
+        when(ai.review(any(), any(), any(), any(), any())).thenAnswer(i -> {
+            seen.add(stored(s).stage);
+            return Optional.of(feedback());
+        });
+        when(runner.run(CORRECT, IN)).thenAnswer(i -> {
+            seen.add(stored(s).stage);
+            return run("NORMAL", "[1,2]", steps(0));
+        });
+
+        pipeline.process(s.getId());
+
+        assertThat(seen).containsExactly("RUNNING_CODE", "WRITING_FEEDBACK", "COMPARING");
+        assertThat(stored(s).getStatus()).isEqualTo(SubmissionStatus.DONE);
+        assertThat(stored(s).stage).isNull();
+    }
+
+    @Test
+    void stageIsClearedWhenProcessingThrows() {
+        Submission s = claimed();
+        when(runner.run(STUDENT, IN)).thenReturn(run("NORMAL", "[]", steps(1)));
+        when(ai.review(any(), any(), any(), any(), any())).thenThrow(new StackOverflowError());
+
+        assertThatThrownBy(() -> pipeline.process(s.getId())).isInstanceOf(StackOverflowError.class);
+
+        assertThat(stored(s).stage).isNull();
+        assertThat(stored(s).getStatus()).isEqualTo(SubmissionStatus.RUNNING); // the queue marks it FAILED
+    }
+
+    @Test
+    void clearingTheStageLeavesARowFinishedElsewhereAlone() {
+        Submission s = claimed();
+        when(runner.run(STUDENT, IN)).thenAnswer(i -> {
+            Submission other = stored(s);
+            other.setStatus(SubmissionStatus.FAILED);
+            other.setError("stopped");
+            submissions.save(other);
+            throw new IllegalStateException("down");
+        });
+
+        assertThatThrownBy(() -> pipeline.process(s.getId())).isInstanceOf(PipelineException.class);
+
+        assertThat(stored(s).getStatus()).isEqualTo(SubmissionStatus.FAILED);
+        assertThat(stored(s).error).isEqualTo("stopped");
+    }
+
     private Submission awaitFinished(UUID id) throws InterruptedException {
         for (int i = 0; i < 50; i++) {
             Submission s = submissions.findById(id).orElseThrow();

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.function.LongSupplier;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -35,6 +36,8 @@ class AuthRateLimitFilter extends OncePerRequestFilter {
         if (limit.allow(req.getRemoteAddr())) {
             chain.doFilter(req, res);
         } else {
+            // the whole window: an upper bound on the wait
+            res.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(FixedWindow.WINDOW_MILLIS / 1000));
             SecurityConfig.writeError(res, 429, "Too many requests. Please wait a minute and try again.");
         }
     }

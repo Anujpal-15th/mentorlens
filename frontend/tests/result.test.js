@@ -55,6 +55,13 @@ test('failedShowsMessage', () => {
   assert.equal(v.detail, 'The runner stopped unexpectedly');
 });
 
+test('runningStepFollowsTheServersStage', () => {
+  const at = (stage) => progressView({ status: 'RUNNING', stage }).at;
+  assert.deepEqual(['RUNNING_CODE', 'WRITING_FEEDBACK', 'COMPARING'].map(at), [1, 2, 3]);
+  assert.equal(at(undefined), 1); // older server
+  assert.equal(at('constructor'), 1);
+});
+
 test('nullExplanationShowsNoCheckedExplanation', () => {
   const v = resultView({ ...baseResult, explanation: null });
   assert.equal(v.explanation, null);

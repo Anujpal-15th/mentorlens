@@ -36,7 +36,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     int claim(UUID id);
 
     @Modifying @Transactional
-    @Query("update Submission s set s.status = com.mentorlens.submission.SubmissionStatus.QUEUED"
+    @Query("update Submission s set s.status = com.mentorlens.submission.SubmissionStatus.QUEUED, s.stage = null"
         + " where s.id = :id and s.status = com.mentorlens.submission.SubmissionStatus.RUNNING")
     int requeue(UUID id);
 

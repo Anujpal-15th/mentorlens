@@ -28,6 +28,29 @@ class AiFeedbackParserTest {
     }
 
     @Test
+    void textAroundTheJsonParses() {
+        for (String reply : new String[] {
+                "Here is the review:\n" + VALID,
+                VALID + "\nI hope this helps {you}.",
+                "Sure.\n```json\n" + VALID + "\n```\nAsk me more.",
+                "The set {1, 2} and {\"a\":1} come first.\n" + VALID}) {
+            assertThat(AiFeedbackParser.parse(reply, 10)).as(reply).isPresent();
+        }
+    }
+
+    @Test
+    void codeFenceInsideAStringIsKept() {
+        String reply = "```json\n" + VALID.replace("def f(): pass", "# ``` {") + "\n```";
+        assertThat(AiFeedbackParser.parse(reply, 10).orElseThrow().correctCode()).isEqualTo("# ``` {");
+    }
+
+    @Test
+    void cutOffOrWrappedInvalidReplyRejected() {
+        assertThat(AiFeedbackParser.parse("Here:\n" + VALID.substring(0, VALID.length() - 1), 10)).isEmpty();
+        assertThat(AiFeedbackParser.parse("Here: " + VALID.replace("[\"a\",\"b\",\"c\"]", "[]") + " done", 10)).isEmpty();
+    }
+
+    @Test
     void missingHintsRejected() {
         assertThat(AiFeedbackParser.parse(VALID.replace("\"hints\":[\"a\",\"b\",\"c\"]", "\"hints\":[\"a\",\"b\"]"), 10)).isEmpty();
         assertThat(AiFeedbackParser.parse(VALID.replace("\"hints\":[\"a\",\"b\",\"c\"],", ""), 10)).isEmpty();
