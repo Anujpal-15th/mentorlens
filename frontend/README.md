@@ -20,6 +20,8 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 
 | Page | What it does |
 | --- | --- |
+| `index.html` | Landing page with an animated hero (Two Sum replay to the first difference), how it works and features. |
+| `dashboard.html` | Progress: stat tiles, score trend, status breakdown, recent submissions from `GET /api/submissions`. Polls while any are queued or running. `?sample=1` shows example data without login. Default page after login. |
 | `login.html` | Log in or sign up in one card. Sign-up needs the consent box (code is sent to Google Gemini) and sends `"consent": true`. |
 | `workspace.html` | Question, Monaco editor (prefilled with the Two Sum sample), failing test input and expected output, the third-party AI notice. Submits `POST /api/submissions` and goes to `result.html?id=<id>`. Shows 400 and 429 messages. |
 | `result.html?id=<id>` | Polls `GET /api/submissions/{id}` every 2 seconds (Queued with position, Running, Done, Failed). Reload-safe: it only reads the id from the URL and never resubmits. Shows the verdict, the side-by-side replay, the AI mentor panel (What / Where / Why, hint ladder 1 to 4 via `GET /api/submissions/{id}/hints/next`) and score, complexity and mistake type. |
@@ -59,3 +61,5 @@ node --test
 ```
 
 Uses a fake `fetch` and the real recorded traces. Covers the API client, replay stepping, result states and the sample.
+
+Motion lives in `css/app.css` (tokens and entrances) and `js/motion.js` (reveal on scroll). Everything is turned off under `prefers-reduced-motion: reduce`.

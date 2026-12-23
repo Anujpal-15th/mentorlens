@@ -77,6 +77,16 @@ export function alertBox(kind, text, title) {
     el('div', {}, title ? el('strong', {}, title, ' ') : null, text));
 }
 
+// Small bottom-right notification that dismisses itself.
+export function toast(kind, text) {
+  let host = document.querySelector('.toasts');
+  if (!host) document.body.append(host = el('div', { class: 'toasts' }));
+  const note = el('div', { class: `toast toast-${kind}`, role: 'status' });
+  host.append(note);
+  note.append(icon(kind === 'good' ? 'check' : kind === 'info' ? 'info' : 'alert'), el('span', {}, text));
+  setTimeout(() => note.remove(), 4000);
+}
+
 export function renderTopBar(active) {
   const host = document.getElementById('topbar');
   if (!host) return;
@@ -88,17 +98,18 @@ export function renderTopBar(active) {
     account.append(
       el('span', { class: 'account-email', title: email || '' }, email || 'Signed in'),
       el('button', {
-        class: 'btn btn-ghost btn-sm', type: 'button',
+        class: 'btn btn-ghost btn-sm', type: 'button', 'aria-label': 'Log out',
         onclick: () => { api.logout(); location.assign('login.html'); },
-      }, icon('logout'), 'Log out'),
+      }, icon('logout'), el('span', { class: 'logout-label' }, 'Log out')),
     );
   } else if (active !== 'login') {
     account.append(el('a', { class: 'btn btn-sm', href: 'login.html' }, 'Log in'));
   }
   host.className = 'topbar';
   host.replaceChildren(el('div', { class: 'topbar-inner' },
-    el('a', { class: 'brand', href: signedIn ? 'workspace.html' : 'login.html', 'aria-label': 'MentorLens home' }, brandMark(), el('span', {}, 'MentorLens')),
+    el('a', { class: 'brand', href: signedIn ? 'dashboard.html' : 'login.html', 'aria-label': 'MentorLens home' }, brandMark(), el('span', {}, 'MentorLens')),
     el('nav', { class: 'nav', 'aria-label': 'Main' },
+      signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,
       link('workspace.html', 'New submission', 'workspace'),
       link('result.html?sample=1', 'Sample', 'sample')),
     account));
@@ -114,7 +125,7 @@ export function requireAuth() {
 
 // Only same-app pages are allowed as a post-login destination.
 export function safeNext(value) {
-  return /^[a-z]+\.html(\?[\w=&%.-]*)?$/i.test(value || '') ? value : 'workspace.html';
+  return /^[a-z]+\.html(\?[\w=&%.-]*)?$/i.test(value || '') ? value : 'dashboard.html';
 }
 
 export function storeJson(key, value) {

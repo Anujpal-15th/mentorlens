@@ -1,9 +1,16 @@
-import { api, renderTopBar, requireAuth, alertBox, storeJson } from './ui.js';
+import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, toast } from './ui.js';
 import { SAMPLE_QUESTION, SAMPLE_CODE, SAMPLE_INPUT, SAMPLE_EXPECTED } from './sample.js';
 
 const MONACO = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min';
 const $ = (id) => document.getElementById(id);
 let editor = null; // Monaco instance once loaded; the textarea is the fallback
+const CODE_MAX = 20000;
+const FIELDS = ['question', 'input-text', 'expected-text'];
+const EXAMPLE = { code: SAMPLE_CODE, question: SAMPLE_QUESTION, 'input-text': SAMPLE_INPUT, 'expected-text': SAMPLE_EXPECTED };
+const draftKey = () => `mentorlens.draft.${api.email() || ''}`;
+let dirty = false; // edited since the page loaded or the last successful submit
+let busy = false;
+let saveTimer = null;
 
 function loadMonaco() {
   return new Promise((resolve, reject) => {
@@ -40,6 +47,7 @@ async function startEditor() {
       minimap: { enabled: false }, scrollBeyondLastLine: false, tabSize: 4, insertSpaces: true,
       padding: { top: 12 }, renderLineHighlight: 'all', ariaLabel: 'Your solution code',
     });
+    editor.onDidChangeModelContent(changed);
     fallback.hidden = true;
     $('editor-status').textContent = 'Monaco editor';
   } catch {
@@ -54,12 +62,57 @@ async function startEditor() {
 
 const code = () => (editor ? editor.getValue() : $('code-fallback').value);
 
+/* Draft, counters */
+
+// Counters only appear from 80% of a field's limit.
+function count(id, length, max) {
+  const node = $(`${id}-count`);
+  node.hidden = length < max * 0.8;
+  node.textContent = `${length.toLocaleString()} / ${max.toLocaleString()} characters`;
+  node.classList.toggle('is-over', length >= max);
+}
+
+function updateCounts() {
+  count('code', code().length, CODE_MAX);
+  for (const id of FIELDS) count(id, $(id).value.length, $(id).maxLength);
+}
+
+function saveDraft() {
+  clearTimeout(saveTimer);
+  storeJson(draftKey(), { code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) });
+}
+
+function changed() {
+  dirty = true;
+  updateCounts();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveDraft, 400);
+}
+
+function fill(values) {
+  for (const id of FIELDS) $(id).value = values[id];
+  $('code-fallback').value = values.code;
+  editor?.setValue(values.code);
+  updateCounts();
+}
+
+function loadExample() {
+  const current = { code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) };
+  const wouldLose = Object.keys(EXAMPLE).some((k) => current[k].trim() && current[k] !== EXAMPLE[k]);
+  if (wouldLose && !confirm('Replace your current draft with the Two Sum example?')) return;
+  fill(EXAMPLE);
+  saveDraft();
+  dirty = false;
+  toast('good', 'Two Sum example loaded.');
+}
+
 function show(kind, text, title) {
   $('submit-message').replaceChildren(alertBox(kind, text, title));
 }
 
 async function onSubmit(e) {
   e.preventDefault();
+  if (busy) return;
   const payload = {
     language: 'python',
     question: $('question').value.trim(),
@@ -73,32 +126,57 @@ async function onSubmit(e) {
     !payload.failingTest.expectedText && 'the expected output',
   ].filter(Boolean);
   if (missing.length) return show('error', `Please add ${missing.join(', ')}.`);
+  if (payload.code.length > CODE_MAX) return show('error', `Your code is over the ${CODE_MAX.toLocaleString()} character limit.`);
 
   const btn = $('submit-btn');
+  busy = true;
   btn.disabled = true;
-  btn.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner' }), 'Submitting');
+  btn.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner' }), 'Analysing…');
+  saveDraft();
   try {
     const reply = await api.submit(payload);
     const id = reply && (typeof reply.id === 'string' || typeof reply.id === 'number') ? String(reply.id) : '';
     if (!id) throw new Error('The server accepted the submission but did not return its id. Please try again.');
     // The result API does not return the code, so keep it in this browser for the replay panes.
     storeJson(`mentorlens.sub.${id}`, { code: payload.code, question: payload.question, ...payload.failingTest });
+    dirty = false;
     location.assign(`result.html?id=${encodeURIComponent(id)}`);
   } catch (err) {
     if (err.status === 429) show('warn', `${err.message} Wait for one of your submissions to finish, then try again.`, 'Too many active submissions.');
     else if (err.status === 400) show('error', err.message, 'Please check your submission.');
     else show('error', err.message || 'Something went wrong. Please try again.');
-    btn.disabled = false;
-    btn.textContent = 'Analyse my solution';
+    resetButton();
   }
+}
+
+function resetButton() {
+  busy = false;
+  $('submit-btn').disabled = false;
+  $('submit-btn').textContent = 'Analyse my solution';
 }
 
 if (requireAuth()) {
   renderTopBar('workspace');
-  $('question').value = SAMPLE_QUESTION;
-  $('code-fallback').value = SAMPLE_CODE;
-  $('input-text').value = SAMPLE_INPUT;
-  $('expected-text').value = SAMPLE_EXPECTED;
+  const draft = loadJson(draftKey());
+  const restored = draft && Object.keys(EXAMPLE).every((k) => typeof draft[k] === 'string');
+  fill(restored ? draft : EXAMPLE);
+  if (restored && Object.keys(EXAMPLE).some((k) => draft[k] !== EXAMPLE[k])) toast('info', 'Your draft was restored.');
   $('submit-form').addEventListener('submit', onSubmit);
+  $('submit-form').addEventListener('input', (e) => { if (!e.target.closest('#editor-host')) changed(); });
+  $('load-example').addEventListener('click', loadExample);
+  // Capture phase, so Monaco does not take Ctrl+Enter for "insert line below".
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    $('submit-form').requestSubmit();
+  }, true);
+  window.addEventListener('beforeunload', (e) => {
+    if (!dirty || !code().trim()) return;
+    saveDraft();
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) resetButton(); });
   startEditor();
 }
