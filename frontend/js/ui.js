@@ -107,7 +107,7 @@ export function renderTopBar(active) {
   }
   host.className = 'topbar';
   host.replaceChildren(el('div', { class: 'topbar-inner' },
-    el('a', { class: 'brand', href: signedIn ? 'dashboard.html' : 'login.html', 'aria-label': 'MentorLens home' }, brandMark(), el('span', {}, 'MentorLens')),
+    el('a', { class: 'brand', href: signedIn ? 'dashboard.html' : 'index.html', 'aria-label': 'MentorLens home' }, brandMark(), el('span', {}, 'MentorLens')),
     el('nav', { class: 'nav', 'aria-label': 'Main' },
       signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,
       link('workspace.html', 'New submission', 'workspace'),

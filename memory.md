@@ -100,6 +100,10 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
   - Workspace: draft autosave per email, "Load example", Ctrl+Enter, unsaved-changes warning and character counters.
   - Result page: a progress stepper (Queued, Running, Comparing, Writing feedback) and a "Back to dashboard" link.
 - **Frontend tests:** 41.
+- **Refine pass (23 Dec, branch `anuj-refine`):** tested live on PostgreSQL. Sign-up goes to the empty dashboard, and a submission fails as expected with "runner unavailable". Fixes:
+  - The failed screen has "Try again", which resends the same code, and "Edit and resubmit".
+  - The logo goes to the landing page when you're logged out.
+  - On the landing page, the login links become dashboard links when you're signed in.
 - **Built by:** 4 subagents in parallel, each on separate files.
 
 ## Open review points for Aryan

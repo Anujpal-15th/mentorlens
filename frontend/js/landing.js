@@ -1,8 +1,15 @@
 // Landing page: the hero replay, scroll reveals and count-ups. Text goes through textContent only.
-import { el, icon, renderTopBar } from './ui.js';
+import { api, el, icon, renderTopBar } from './ui.js';
 import { SAMPLE_CODE, SAMPLE_CORRECT_CODE } from './sample.js';
 
 renderTopBar('home');
+// Signed-in visitors skip the login links.
+if (api.token()) {
+  for (const a of document.querySelectorAll('[data-signed-in-href]')) {
+    a.href = a.dataset.signedInHref;
+    a.textContent = a.dataset.signedInText;
+  }
+}
 for (const host of document.querySelectorAll('[data-icon]')) host.append(icon(host.dataset.icon));
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 

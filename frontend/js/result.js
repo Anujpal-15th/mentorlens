@@ -1,5 +1,5 @@
 // Result page: waiting state, verdict, side-by-side replay, AI mentor panel.
-import { api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, loadJson } from './ui.js';
+import { api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, loadJson, toast } from './ui.js';
 import {
   readLocation, pollSubmission, progressView, resultView, lineDiff,
   requestNextHint, topLevel, missingLevels, hintsForStorage,
@@ -43,7 +43,8 @@ function renderStatus(sub) {
       el('h1', {}, v.title),
       el('div', { style: { margin: '18px 0' } }, alertBox('error', v.detail)),
       el('div', { class: 'row', style: { justifyContent: 'center' } },
-        el('a', { class: 'btn btn-primary', href: 'workspace.html' }, 'New submission'),
+        S.meta?.code ? el('button', { class: 'btn btn-primary', type: 'button', onclick: resubmit }, 'Try again') : null,
+        el('a', { class: `btn${S.meta?.code ? '' : ' btn-primary'}`, href: 'workspace.html' }, 'Edit and resubmit'),
         el('a', { class: 'btn', href: 'result.html?sample=1' }, 'See the sample result'))));
     return;
   }
@@ -53,6 +54,24 @@ function renderStatus(sub) {
     track,
     el('p', { class: 'progress-detail' }, v.detail),
     el('p', { class: 'progress-detail', style: { fontSize: '0.8rem', marginTop: '10px' } }, 'You can reload or come back to this page; it keeps checking the same submission.')));
+}
+
+// Sends the same code, question and test again as a new submission.
+async function resubmit(e) {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.replaceChildren(el('span', { class: 'spinner' }), 'Sending…');
+  const { code, question, inputText, expectedText } = S.meta;
+  try {
+    const reply = await api.submit({ language: 'python', question, code, failingTest: { inputText, expectedText } });
+    storeJson(`mentorlens.sub.${reply.id}`, S.meta);
+    location.assign(`result.html?id=${encodeURIComponent(reply.id)}`);
+  } catch (err) {
+    if (err.status === 401) return;
+    toast('error', err.message || 'Could not send it again. Please try later.');
+    btn.disabled = false;
+    btn.textContent = 'Try again';
+  }
 }
 
 function renderError(err, retry) {
