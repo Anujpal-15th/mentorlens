@@ -11,8 +11,8 @@ let mode = 'login';
 function setMode(next) {
   mode = next;
   const register = mode === 'register';
-  $('tab-login').setAttribute('aria-selected', String(!register));
-  $('tab-register').setAttribute('aria-selected', String(register));
+  $('tab-login').setAttribute('aria-pressed', String(!register));
+  $('tab-register').setAttribute('aria-pressed', String(register));
   $('consent-row').hidden = !register;
   $('password-help').hidden = !register;
   $('password').autocomplete = register ? 'new-password' : 'current-password';

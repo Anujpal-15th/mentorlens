@@ -4,6 +4,12 @@ This is the agreed data format. Do not change it without telling the whole team.
 
 ## Frontend to Backend
 
+### Health check
+
+`GET /api/health`
+
+No login needed. Returns HTTP 200 with `{ "status": "UP" }` when the server can reach its database, and HTTP 500 with `{ "error": "message" }` when it cannot.
+
 ### Sign up and log in
 
 `POST /api/auth/register` and `POST /api/auth/login`

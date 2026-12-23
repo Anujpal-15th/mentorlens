@@ -39,7 +39,7 @@ async function startEditor() {
     const monaco = await loadMonaco();
     monaco.editor.defineTheme('mentorlens', {
       base: 'vs-dark', inherit: true, rules: [],
-      colors: { 'editor.background': '#0f1420', 'editor.lineHighlightBackground': '#161d2e', 'editorLineNumber.foreground': '#5d6a85' },
+      colors: { 'editor.background': '#0f1420', 'editor.lineHighlightBackground': '#161d2e', 'editorLineNumber.foreground': '#8b98b4' },
     });
     $('editor-host').hidden = false;
     editor = monaco.editor.create($('editor-host'), {
@@ -48,13 +48,19 @@ async function startEditor() {
       minimap: { enabled: false }, scrollBeyondLastLine: false, tabSize: 4, insertSpaces: true,
       padding: { top: 12 }, renderLineHighlight: 'all', ariaLabel: 'Your solution code',
     });
-    editor.onDidChangeModelContent(changed);
+    editor.onDidChangeModelContent(() => {
+      codeField()?.removeAttribute('aria-invalid');
+      changed();
+    });
+    codeField()?.setAttribute('aria-describedby', 'tab-hint submit-message');
     fallback.hidden = true;
     $('editor-status').textContent = 'Monaco editor';
   } catch {
     $('editor-status').textContent = 'Plain editor (Monaco could not load)';
+    $('tab-hint').textContent = 'Press Esc, then Tab, to move focus out of the editor.';
+    const indents = tabIndenter();
     fallback.addEventListener('keydown', (e) => { // keep Tab for indentation in the plain editor
-      if (e.key !== 'Tab' || e.shiftKey) return;
+      if (!indents(e)) return;
       e.preventDefault();
       fallback.setRangeText('    ', fallback.selectionStart, fallback.selectionEnd, 'end');
     });
@@ -62,6 +68,28 @@ async function startEditor() {
 }
 
 const code = () => (editor ? editor.getValue() : $('code-fallback').value);
+// The focusable code control: Monaco's own textarea, or the plain one.
+const codeField = () => (editor ? $('editor-host').querySelector('textarea') : $('code-fallback'));
+
+export function missingFields({ code, question, failingTest }) {
+  return [
+    !code.trim() && ['code', 'your code'],
+    !question && ['question', 'the question'],
+    !failingTest.inputText && ['input-text', 'the failing test input'],
+    !failingTest.expectedText && ['expected-text', 'the expected output'],
+  ].filter(Boolean);
+}
+
+// Keydown filter for the plain editor: true when Tab should indent. Esc, then Tab, leaves the field.
+export function tabIndenter() {
+  let leave = false;
+  return ({ key, shiftKey }) => {
+    if (key === 'Shift') return false;
+    const indent = key === 'Tab' && !shiftKey && !leave;
+    leave = key === 'Escape';
+    return indent;
+  };
+}
 
 /* Draft, counters */
 
@@ -95,7 +123,12 @@ function fill(next) {
   for (const id of FIELDS) $(id).value = next[id];
   $('code-fallback').value = next.code;
   editor?.setValue(next.code);
+  clearInvalid();
   updateCounts();
+}
+
+function clearInvalid() {
+  for (const node of [codeField(), ...FIELDS.map($)]) node?.removeAttribute('aria-invalid');
 }
 
 function loadExample() {
@@ -129,13 +162,16 @@ async function onSubmit(e) {
     code: code(),
     failingTest: { inputText: $('input-text').value.trim(), expectedText: $('expected-text').value.trim() },
   };
-  const missing = [
-    !payload.code.trim() && 'your code',
-    !payload.question && 'the question',
-    !payload.failingTest.inputText && 'the failing test input',
-    !payload.failingTest.expectedText && 'the expected output',
-  ].filter(Boolean);
-  if (missing.length) return show('error', `Please add ${missing.join(', ')}.`);
+  clearInvalid();
+  const missing = missingFields(payload);
+  if (missing.length) {
+    show('error', `Please add ${missing.map(([, name]) => name).join(', ')}.`);
+    const nodes = missing.map(([id]) => (id === 'code' ? codeField() : $(id)));
+    for (const node of nodes) node?.setAttribute('aria-invalid', 'true');
+    if (missing[0][0] === 'code' && editor) editor.focus();
+    else nodes[0].focus();
+    return;
+  }
   if (payload.code.length > CODE_MAX) return show('error', `Your code is over the ${CODE_MAX.toLocaleString()} character limit.`);
 
   const btn = $('submit-btn');
@@ -165,14 +201,18 @@ function resetButton() {
   $('submit-btn').textContent = 'Analyse my solution';
 }
 
-if (requireAuth()) {
+if (typeof document !== 'undefined' && requireAuth()) { // the guard lets node tests import the helpers
   renderTopBar('workspace');
   const draft = loadJson(draftKey());
   const restored = draft && Object.keys(EXAMPLE).every((k) => typeof draft[k] === 'string');
   if (restored) fill(draft);
   if (restored && Object.keys(EXAMPLE).some((k) => draft[k].trim())) toast('info', 'Your draft was restored.');
   $('submit-form').addEventListener('submit', onSubmit);
-  $('submit-form').addEventListener('input', (e) => { if (!e.target.closest('#editor-host')) changed(); });
+  $('submit-form').addEventListener('input', (e) => {
+    if (e.target.closest('#editor-host')) return;
+    e.target.removeAttribute('aria-invalid');
+    changed();
+  });
   $('load-example').addEventListener('click', loadExample);
   $('clear-form').addEventListener('click', clearForm);
   // Capture phase, so Monaco does not take Ctrl+Enter for "insert line below".

@@ -27,9 +27,12 @@
         </div>
       </div>
       <div class="demo">
-        <div class="demo-toggle" role="group" aria-label="Code shown">
-          <button type="button" data-side="yours" aria-pressed="true">Your code</button>
-          <button type="button" data-side="correct" aria-pressed="false">Correct version</button>
+        <div class="demo-controls">
+          <div class="demo-toggle" role="group" aria-label="Code shown">
+            <button type="button" data-side="yours" aria-pressed="true">Your code</button>
+            <button type="button" data-side="correct" aria-pressed="false">Correct version</button>
+          </div>
+          <button type="button" class="demo-pause" id="demo-pause" aria-label="Pause animation">Pause</button>
         </div>
         <div id="demo" class="demo-frame" data-side="yours" role="img" aria-label="Animation of a Two Sum solution and its correct version running step by step. They match until step 8, line 9, where left is 1 in your run but should be 0.">
           <div aria-hidden="true">

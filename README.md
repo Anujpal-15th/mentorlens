@@ -4,7 +4,7 @@
 
 MentorLens helps students who are stuck on LeetCode or HackerRank-style coding questions. Paste your question, your code and the failing test. MentorLens really runs the code, shows it step by step next to a correct version, and stops at the first step where the two differ.
 
-> **Status: backend built; runner and frontend pending.** The Spring Boot backend exists in `backend/`. The runner and the web app are not built yet, so there is no complete product to use. This README describes what we are building, not only what works today. See the [roadmap](#roadmap).
+> **Status: backend and web app built; runner pending.** The Spring Boot backend is in `backend/` and the web app is in `frontend/`. The runner does not yet have the `POST /run` endpoint that executes code, so submissions fail for now. This README describes what we are building, not only what works today. See the [roadmap](#roadmap).
 
 ## The problem
 
@@ -80,7 +80,7 @@ More detail: [architecture](docs/architecture.md) and [API contract](docs/api-co
 | Step recording | Python's `sys.settrace` | Saves each line and its variable values, which the visualization is drawn from |
 | Sandbox | Docker | Runs untrusted code in a throwaway container with no network, plus time and memory limits |
 | Database | PostgreSQL | Stores submissions, results, hints and progress |
-| AI | Hosted model API (provider not chosen yet) | Writes the correct version, explanation, hints and complexity estimate; the key stays on the server |
+| AI | Google Gemini API | Writes the correct version, explanation, hints and complexity estimate; the key stays on the server |
 
 Python is the first supported language for submitted code.
 
@@ -113,7 +113,14 @@ ai-code-review-platform/
 
 ## Getting started
 
-Only the backend can run today, and it needs the runner for real results. Each folder's README lists its setup steps:
+The backend and the web app run today; submissions fail until the runner's `POST /run` exists.
+
+1. Set up the database and `backend/.env` as described in the [backend README](backend/README.md).
+2. Start the backend from `backend/`: `.\mvnw.cmd spring-boot:run` on Windows, `./mvnw spring-boot:run` elsewhere.
+3. In a second terminal, from the repository root: `python frontend/serve.py`.
+4. Open `http://localhost:5173` (use `localhost`, not `127.0.0.1`).
+
+Each folder's README has more detail:
 
 - [backend](backend/README.md)
 - [runner](runner/README.md)

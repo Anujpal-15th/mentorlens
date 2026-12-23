@@ -73,6 +73,8 @@ function show(index) {
 let at = 0;
 let timer = 0;
 let onScreen = true;
+let paused = false;
+const pause = document.getElementById('demo-pause');
 function tick() {
   show(at);
   const wait = at === STEPS.length - 1 ? HOLD_MS : STEP_MS;
@@ -81,8 +83,9 @@ function tick() {
 }
 function sync() {
   clearTimeout(timer);
+  pause.hidden = still.matches; // nothing moves, so nothing to pause
   if (still.matches) show(STEPS.length - 1);
-  else if (onScreen && !document.hidden) tick();
+  else if (!paused && onScreen && !document.hidden) tick();
 }
 document.addEventListener('visibilitychange', sync);
 still.addEventListener('change', sync);
@@ -92,6 +95,13 @@ new IntersectionObserver(([entry]) => {
   sync();
 }).observe(demo);
 sync();
+
+pause.addEventListener('click', () => {
+  paused = !paused;
+  pause.textContent = paused ? 'Play' : 'Pause';
+  pause.setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation');
+  sync();
+});
 
 for (const button of document.querySelectorAll('.demo-toggle button')) {
   button.addEventListener('click', () => {

@@ -28,7 +28,7 @@
   --code-bg-2: #151b2a;
   --code-border: #232b3d;
   --code-ink: #d6deeb;
-  --code-muted: #7c89a6;
+  --code-muted: #8b98b4;
   --code-current: rgba(99, 102, 241, 0.22);
   --code-current-bar: #818cf8;
   --code-diff: #f87171;
@@ -38,7 +38,7 @@
   --tok-kw: #c792ea;
   --tok-str: #c3e88d;
   --tok-num: #f78c6c;
-  --tok-com: #637777;
+  --tok-com: #7f9494;
   --tok-fn: #82aaff;
 
   --radius: 12px;
@@ -100,6 +100,11 @@ code, pre, .mono { font-size: 0.9em; }
 .account { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .account-email { color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
 
+.skip-link { position: absolute; left: 8px; top: 10px; z-index: 1; padding: 6px 12px; border-radius: 8px; background: var(--surface); color: var(--accent-ink); font-weight: 600; }
+.skip-link:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+main { scroll-margin-top: 64px; }
+#replay:focus-visible { box-shadow: var(--focus); border-radius: var(--radius); }
+
 /* ---------- Layout ---------- */
 .page { max-width: 1440px; margin: 0 auto; padding: 28px var(--gutter) 64px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -122,13 +127,13 @@ code, pre, .mono { font-size: 0.9em; }
 .field .help { font-size: 0.8rem; color: var(--muted); }
 .input, textarea.input {
   width: 100%; font: inherit; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid #858d9c; border-radius: var(--radius-sm);
   padding: 9px 12px; transition: border-color 0.15s, box-shadow 0.15s;
 }
 textarea.input { resize: vertical; min-height: 84px; }
 .input.mono { font-family: var(--font-mono); font-size: 0.86rem; }
-.input:hover { border-color: #b9c0cc; }
-.input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus); }
+.input:hover { border-color: #6b7383; }
+.input:focus { outline: 2px solid transparent; border-color: var(--accent); box-shadow: var(--focus); }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: var(--ink-2); }
 .check input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
 
@@ -141,10 +146,10 @@ textarea.input { resize: vertical; min-height: 84px; }
   white-space: nowrap; text-decoration: none;
 }
 .btn:hover { background: var(--surface-2); text-decoration: none; }
-.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 8px -3px rgba(16, 24, 40, 0.22); }
-.btn:active:not(:disabled) { transform: scale(.98); box-shadow: none; }
+.btn:hover:not(:disabled, [aria-disabled="true"]) { transform: translateY(-1px); box-shadow: 0 3px 8px -3px rgba(16, 24, 40, 0.22); }
+.btn:active:not(:disabled, [aria-disabled="true"]) { transform: scale(.98); box-shadow: none; }
 .btn:focus-visible, .btn:hover:focus-visible { box-shadow: var(--focus); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
@@ -332,7 +337,7 @@ kbd { font: 600 0.7rem var(--font-mono); padding: 1px 5px; border: 1px solid var
 .pane-toggle, .hints-link { display: none; }
 #hints { scroll-margin-top: 64px; }
 .code li.is-current .ln { color: #c7d2fe; }
-.code li.is-diff .ln { color: var(--code-diff); font-weight: 700; }
+.code li.is-diff .ln { color: #fecaca; font-weight: 700; }
 .code li.is-diff .ln::before { content: "●"; position: absolute; left: 8px; font-size: 8px; line-height: 22px; color: var(--code-diff); }
 .code li.is-added { background: var(--code-added-bg); }
 .code li.is-added::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--code-added-bar); }

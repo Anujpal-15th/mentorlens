@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { safeNext, storeSubmission } from '../js/ui.js';
 import { memoryStorage } from './helpers.js';
@@ -21,4 +22,19 @@ test('storeSubmissionKeepsOnlyTheNewest50', () => {
   assert.ok(storage.getItem('mentorlens.sub.2'));
   assert.equal(storage.getItem('mentorlens.sub.3'), null);
   assert.equal(JSON.parse(storage.getItem('mentorlens.subs')).length, 50);
+});
+
+test('codeTextAndInputBorderColoursMeetContrast', () => {
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  const lum = (hex) => hex.match(/\w\w/g).map((h) => parseInt(h, 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const token = (name) => css.match(new RegExp(`--${name}: #(\\w{6})`))[1];
+  for (const bg of [token('code-bg'), token('code-bg-2'), '182034', '1e2546']) { // panes and array cells
+    assert.ok(ratio(token('code-muted'), bg) >= 4.5, `code-muted on ${bg}`);
+  }
+  assert.ok(ratio(token('tok-com'), token('code-bg')) >= 4.5, 'comments');
+  const border = css.match(/\.input, textarea\.input \{[^}]*border: 1px solid #(\w{6})/)[1];
+  assert.ok(ratio(border, 'ffffff') >= 3, 'input border');
 });

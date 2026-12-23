@@ -106,7 +106,9 @@ export function renderTopBar(active) {
     account.append(el('a', { class: 'btn btn-sm', href: 'login.html' }, 'Log in'));
   }
   host.className = 'topbar';
-  host.replaceChildren(el('div', { class: 'topbar-inner' },
+  const main = document.querySelector('main');
+  if (main) main.id ||= 'main';
+  host.replaceChildren(el('a', { class: 'skip-link', href: '#main' }, 'Skip to content'), el('div', { class: 'topbar-inner' },
     el('a', { class: 'brand', href: signedIn ? 'dashboard.html' : 'index.html', 'aria-label': 'MentorLens home' }, brandMark(), el('span', {}, 'MentorLens')),
     el('nav', { class: 'nav', 'aria-label': 'Main' },
       signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,

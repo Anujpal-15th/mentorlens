@@ -31,8 +31,8 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
 
     @Modifying @Transactional
     @Query("update Submission s set s.status = com.mentorlens.submission.SubmissionStatus.QUEUED"
-        + " where s.status = com.mentorlens.submission.SubmissionStatus.RUNNING")
-    int resetRunning();
+        + " where s.id = :id and s.status = com.mentorlens.submission.SubmissionStatus.RUNNING")
+    int requeue(UUID id);
 
     /** AI uses since the given time by this submission's student, not counting this one (it may be a restart). */
     @Query("select count(o) from Submission o where o.aiUsedAt >= :since and o.id <> :id"

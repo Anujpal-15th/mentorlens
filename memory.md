@@ -127,6 +127,26 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
   - Login and sign-up never send an old token.
 - **Tests:** backend 141, frontend 50.
 
+## Company iteration, round 2 (23 Dec, branch `anuj-iteration-2`)
+- **Accessibility:**
+  - Focus is kept on the result page.
+  - Replay keys work only while the replay is focused.
+  - The verdict is announced.
+  - Contrast fixes.
+  - A skip link.
+  - The editor explains how to Tab out of it.
+  - A Pause button on the hero.
+  - Field errors are linked to their fields.
+  - Login uses a button group.
+- **Operations:**
+  - A sweep re-queues stuck rows every 60 s.
+  - `backend/.env` is loaded.
+  - `GET /api/health`.
+  - The submission id on log lines.
+  - `python frontend/serve.py`, a no-cache dev server.
+- **Not done, on purpose:** score columns, self-hosting Monaco, a start script. The reasons are in `docs/company/round-2.md`.
+- **Tests:** backend 143, frontend 53.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.
