@@ -203,3 +203,40 @@ test('draftFromMetaMapsToWorkspaceFields', () => {
     { code: 'c', question: 'q', 'input-text': 'i', 'expected-text': 'e' });
   assert.equal(draftFromMeta(null), null);
 });
+
+/* ---- round 3 ---- */
+import { scoreTone } from '../js/format.js';
+
+test('hintLevelOutOfRangeIsRejected', () => {
+  for (const level of [0, 5, 1.5, 'x', undefined]) {
+    assert.throws(() => applyHint(L1, { level, text: 't' }), /does not recognise/);
+  }
+});
+
+test('storedCorrectVersionSurvivesAFailedCall', async () => {
+  const hints = [{ level: 4, text: 'fix', correctCode: 'code' }];
+  const out = await requestNextHint(apiWith(fakeFetch([{ status: 500, body: {} }])), 'abc', hints);
+  assert.equal(out.correctCode, 'code');
+  assert.deepEqual(out.hints, hints);
+  assert.ok(out.error);
+});
+
+test('scoreIsClampedRoundedAndBanded', () => {
+  assert.deepEqual([150, -5, 71.6].map((score) => resultView({ ...baseResult, score }).score), [100, 0, 72]);
+  assert.deepEqual([80, 79, 50, 49].map(scoreTone), ['good', 'warn', 'warn', 'bad']);
+});
+
+test('mistakeTypeBecomesALabel', () => {
+  assert.equal(resultView({ ...baseResult, mistakeType: 'wrong-pointer_moved' }).mistakeType, 'Wrong pointer moved');
+  assert.equal(resultView({ ...baseResult, mistakeType: null }).mistakeType, null);
+});
+
+test('ownKeyProblemIsExplained', () => {
+  const message = (ownKeyProblem) => resultView({ ...baseResult, ownKeyProblem }).ownKeyMessage;
+  assert.match(message('REJECTED'), /rejected your API key/);
+  assert.match(message('NO_CREDIT'), /out of credit/);
+  assert.match(message('UNAVAILABLE'), /could not be reached/);
+  assert.match(message('UNREADABLE'), /can no longer be read/);
+  assert.equal(message(null), null);
+  assert.equal(message(undefined), null); // older replies have no field
+});

@@ -74,4 +74,13 @@ class RunComparerTest {
         var b = List.of(step(1, 1, "{\"x\":1}"), step(2, 2, "{\"x\":1}"));
         assertTrue(comparer.compare(a, b).isEmpty());
     }
+
+    @Test
+    void numbersWithinTheToleranceAreNotADifference() {
+        var a = List.of(step(1, 1, "{\"x\":[1,0.3]}"), step(2, 2, "{\"x\":[1,0.30000000000000004]}"));
+        var b = List.of(step(1, 1, "{\"x\":[1.0,0.3]}"), step(2, 2, "{\"x\":[1,0.3]}"));
+        assertTrue(comparer.compare(a, b).isEmpty());
+        var c = List.of(step(1, 1, "{\"x\":[1,0.3]}"), step(2, 2, "{\"x\":[1,0.31]}"));
+        assertEquals("x", comparer.compare(a, c).orElseThrow().variable());
+    }
 }

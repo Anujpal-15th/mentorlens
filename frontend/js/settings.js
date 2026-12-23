@@ -1,13 +1,12 @@
 // Settings page: your account and your own AI provider key.
-import { api, el, renderTopBar, requireAuth, alertBox, toast } from './ui.js';
+import { api, el, renderTopBar, requireAuth, alertBox, toast, spinner, bindReveal } from './ui.js';
 import { PROVIDERS, provider, validate, savedLine } from './settings-model.js';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = { provider: 'provider', model: 'model', apiKey: 'api-key' };
 let saved = null; // {provider, model, hint} or null
 let busy = false;
-
-const spinner = () => el('span', { class: 'spinner', 'aria-hidden': 'true' });
+let hideKey;
 
 function followProvider() {
   const p = provider($('provider').value);
@@ -25,12 +24,6 @@ function setError(id, text) {
 function clearError(id) {
   $(id).removeAttribute('aria-invalid');
   $(`${id}-error`).textContent = '';
-}
-
-function hideKey() {
-  $('api-key').type = 'password';
-  $('key-toggle').textContent = 'Show';
-  $('key-toggle').setAttribute('aria-label', 'Show API key');
 }
 
 function showSaved(ai) {
@@ -128,12 +121,7 @@ function init() {
     followProvider();
   });
   for (const id of Object.values(FIELDS)) $(id).addEventListener('input', () => clearError(id));
-  $('key-toggle').addEventListener('click', () => {
-    if ($('api-key').type === 'text') return hideKey();
-    $('api-key').type = 'text';
-    $('key-toggle').textContent = 'Hide';
-    $('key-toggle').setAttribute('aria-label', 'Hide API key');
-  });
+  hideKey = bindReveal($('api-key'), $('key-toggle'), 'API key');
   $('ai-form').addEventListener('submit', onSave);
   $('test-btn').addEventListener('click', onTest);
   $('remove-btn').addEventListener('click', onRemove);

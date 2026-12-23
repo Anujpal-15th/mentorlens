@@ -2,6 +2,7 @@ package com.mentorlens.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 // The real AI client over a mocked provider step, with room for one server-key call a day.
@@ -45,8 +47,9 @@ class OwnKeyPipelineTest {
     }
 
     private User student(boolean withKey) {
-        User u = new User(UUID.randomUUID() + "@x.com", "hash");
-        if (withKey) u.setAiKey(AiProvider.ANTHROPIC, "claude-opus-5-6", crypto.encrypt("own-key-1234567"), "4567");
+        User u = users.save(new User(UUID.randomUUID() + "@x.com", "hash"));
+        if (!withKey) return u;
+        u.setAiKey(AiProvider.ANTHROPIC, "claude-opus-5-6", crypto.encrypt("own-key-1234567", u.getId()), "4567");
         return users.save(u);
     }
 
@@ -98,12 +101,51 @@ class OwnKeyPipelineTest {
         verify(providers, never()).complete(any(), any());
     }
 
+    private static String problem(Submission s) {
+        var node = new JsonMapper().readTree(s.resultJson).get("ownKeyProblem");
+        return node.isNull() ? null : node.asString();
+    }
+
     @Test
-    void unreadableSavedKeyFallsBackToTheServerKey() {
+    void unreadableSavedKeySkipsTheAi() {
         User u = student(false);
         u.setAiKey(AiProvider.OPENAI, "m", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "xxxx");
         users.save(u);
-        process(u);
-        assertThat(keysUsed()).extracting(AiKey::provider).containsExactly(AiProvider.GEMINI);
+
+        Submission s = process(u);
+
+        assertThat(problem(s)).isEqualTo("UNREADABLE");
+        assertThat(s.aiUsedAt).isNull();
+        verify(providers, never()).complete(any(), any());
+    }
+
+    @Test
+    void aFailingOwnKeyIsReportedWithoutFallbackAndRefusalsAreNotCounted() {
+        var cases = java.util.Map.of(401, "REJECTED", 403, "REJECTED", 402, "NO_CREDIT", 429, "NO_CREDIT",
+                500, "UNAVAILABLE", 404, "UNAVAILABLE", 0, "UNAVAILABLE");
+        cases.forEach((status, expected) -> {
+            RuntimeException failure = status == 0 ? new IllegalStateException("timed out")
+                    : new RestClientResponseException("no", status, "x", null, null, null);
+            doThrow(failure).when(providers).complete(any(), any());
+
+            Submission s = process(student(true));
+
+            assertThat(problem(s)).as("status %s", status).isEqualTo(expected);
+            assertThat(s.aiUsedAt == null).as("status %s", status).isEqualTo(!"UNAVAILABLE".equals(expected));
+            assertThat(s.getStatus()).isEqualTo(SubmissionStatus.DONE);
+        });
+        assertThat(keysUsed()).extracting(AiKey::provider).containsExactly(AiProvider.ANTHROPIC);
+    }
+
+    @Test
+    void noProblemIsSentAsNullAndAServerKeyFailureIsNotTheStudents() {
+        assertThat(problem(process(student(true)))).isNull(); // an unusable reply is not a key problem
+        doThrow(new RestClientResponseException("no", 401, "x", null, null, null))
+                .when(providers).complete(any(), any());
+
+        Submission s = process(student(false));
+
+        assertThat(problem(s)).isNull();
+        assertThat(s.aiUsedAt).isNotNull();
     }
 }

@@ -101,7 +101,8 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
     "mistakeType": "wrong-pointer-moved",
     "complexity": { "time": "O(n)", "space": "O(1)" },
     "score": 72,
-    "hint": { "level": 1, "text": "When the total is too big, which pointer makes it smaller?" }
+    "hint": { "level": 1, "text": "When the total is too big, which pointer makes it smaller?" },
+    "ownKeyProblem": null
   }
 }
 ```
@@ -120,6 +121,11 @@ Field rules:
 - `explanation` is `null` when the AI is unavailable or its reply is not usable.
 - `noCheckedExplanation` is an extra boolean, present and `true` only when the AI replied but its correct version failed the test, could not be run, or did not keep the student's method name. All AI fields are then `null`, and the page should say no checked explanation is available. It is left out otherwise.
 - The correct version is never included in this response.
+- `ownKeyProblem` says why the student's own AI key gave no feedback. It is `null` otherwise, and only ever set when the student has a saved key and the AI was needed. All AI fields are then `null`, and the server's key is never used instead. Pilot groups see it alike.
+  - `UNREADABLE`: the saved key can no longer be decrypted, so no call was made. The student must save it again.
+  - `REJECTED`: the provider answered 401 or 403.
+  - `NO_CREDIT`: the provider answered 402 or 429.
+  - `UNAVAILABLE`: a 5xx, a timeout or any other failed call.
 
 ### Get the next hint
 
@@ -137,15 +143,15 @@ Returns HTTP 404 with `{ "error": "message" }` when the submission does not exis
 
 ### Your settings and your own AI key
 
-All four need a login. A student with a saved key has their AI feedback made with that provider, model and key; the global daily limit does not apply to them, and the limit of 20 a day per student still does. Without a saved key the server's key is used. The key is stored encrypted and is never returned.
+All four need a login. A student with a saved key has their AI feedback made with that provider, model and key; the global daily limit does not apply to them, and the limit of 20 a day per student still does (a `REJECTED` or `NO_CREDIT` call does not count toward it). Without a saved key the server's key is used. The key is stored encrypted and is never returned.
 
 `GET /api/me`
 
 ```json
-{ "email": "a@b.com", "ai": { "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2" } }
+{ "email": "a@b.com", "ai": { "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2", "readable": true } }
 ```
 
-`ai` is `null` when no key is saved. `hint` is the last 4 characters of the key.
+`ai` is `null` when no key is saved. `hint` is the last 4 characters of the key. `readable` is `false` when the saved key can no longer be decrypted.
 
 `PUT /api/me/ai-key`
 
@@ -156,7 +162,7 @@ All four need a login. A student with a saved key has their AI feedback made wit
 Response: HTTP 200 with the `ai` object.
 
 ```json
-{ "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2" }
+{ "provider": "ANTHROPIC", "model": "claude-opus-5-6", "hint": "a1b2", "readable": true }
 ```
 
 - `provider` is one of `GEMINI`, `OPENAI`, `ANTHROPIC`, `OPENROUTER`.
@@ -182,22 +188,7 @@ or
 { "ok": false, "message": "HTTP 401: the key was rejected" }
 ```
 
-HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a minute per student, then HTTP 429 with `{ "error": "message" }`.
-
-### Get progress
-
-**Not built yet (Task 15).** The format below is the agreed plan.
-
-`GET /api/students/me/progress`
-
-```json
-{
-  "submissions": 12,
-  "averageScore": 64,
-  "hintsUsed": 20,
-  "mistakeTypes": [{ "type": "off-by-one", "count": 5 }]
-}
-```
+HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a minute per student and 30 a minute across all students, then HTTP 429 with `{ "error": "message" }`.
 
 ### Errors
 
@@ -210,7 +201,7 @@ HTTP 400 with `{ "error": "message" }` when no key is saved. At most 5 calls a m
 | Wrong HTTP method | HTTP 405 with `{ "error": "message" }` |
 | Request body over 256 KB | HTTP 413 with `{ "error": "message" }` |
 | `Content-Type` is not JSON | HTTP 415 with `{ "error": "message" }` |
-| A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too), or more than 5 key tests in a minute | HTTP 429 with `{ "error": "message" }` |
+| A student already has 3 submissions `QUEUED` or `RUNNING`, or has made 100 submissions since 00:00 UTC, or too many requests to `/api/auth/**` from one address, or 10 failed logins for one email within 15 minutes (the right password is then refused too), or more than 5 key tests in a minute by one student or 30 by all students | HTTP 429 with `{ "error": "message" }` |
 | Unexpected server error | HTTP 500 with `{ "error": "message" }` |
 | The runner failed while processing | The check call returns `status` `FAILED` with `error` set. Not an HTTP error. |
 | Only the AI failed | The real result and trace, with `explanation` set to `null` |

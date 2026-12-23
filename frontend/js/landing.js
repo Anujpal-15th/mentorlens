@@ -1,5 +1,6 @@
 // Landing page: the hero replay, scroll reveals and count-ups. Text goes through textContent only.
-import { api, el, icon, renderTopBar } from './ui.js';
+import { api, el, icon, renderTopBar, highlight } from './ui.js';
+import { countUp, motionOK, reducedMotion } from './motion.js';
 import { SAMPLE_CODE, SAMPLE_CORRECT_CODE } from './sample.js';
 
 renderTopBar('home');
@@ -11,7 +12,7 @@ if (api.token()) {
   }
 }
 for (const host of document.querySelectorAll('[data-icon]')) host.append(icon(host.dataset.icon));
-const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+const still = reducedMotion();
 
 /* ---------- Hero replay ---------- */
 
@@ -30,18 +31,6 @@ const STEPS = [
 ];
 const STEP_MS = 1100;
 const HOLD_MS = 2600;
-
-const TOKEN = /\b(class|def|while|if|else|return|self)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
-function highlight(text) {
-  const out = [];
-  let last = 0;
-  for (const m of text.matchAll(TOKEN)) {
-    out.push(text.slice(last, m.index), el('span', { class: m[1] ? 'tok-kw' : m[2] ? 'tok-num' : 'tok-fn' }, m[0]));
-    last = m.index + m[0].length;
-  }
-  out.push(text.slice(last));
-  return out;
-}
 
 const demo = document.getElementById('demo');
 const panes = [['code-yours', SAMPLE_CODE], ['code-correct', SAMPLE_CORRECT_CODE]].map(([id, code]) => {
@@ -112,25 +101,13 @@ for (const button of document.querySelectorAll('.demo-toggle button')) {
 
 /* ---------- Scroll reveal and count-up ---------- */
 
-function countUp(node) {
-  const end = Number(node.dataset.count);
-  const prefix = node.dataset.prefix || '';
-  const start = performance.now();
-  const frame = (now) => {
-    const t = Math.min(Math.max(now - start, 0) / 900, 1);
-    node.textContent = prefix + Math.round(end * (1 - (1 - t) ** 3));
-    if (t < 1) requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-}
-
-if (!still.matches) {
+if (motionOK()) {
   const reveal = new IntersectionObserver((entries) => {
     for (const { isIntersecting, target } of entries) {
       if (!isIntersecting) continue;
       reveal.unobserve(target);
       target.classList.remove('pending');
-      target.querySelectorAll('[data-count]').forEach(countUp);
+      target.querySelectorAll('[data-count]').forEach((n) => countUp(n, Number(n.dataset.count), n.dataset.prefix));
     }
   }, { threshold: 0.1 });
   for (const node of document.querySelectorAll('[data-reveal]')) {

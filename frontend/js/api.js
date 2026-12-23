@@ -5,7 +5,7 @@ export const EMAIL_KEY = 'mentorlens.email';
 export const BASE_KEY = 'mentorlens.apiBase';
 export const DEFAULT_BASE = 'http://localhost:8080';
 
-function browserStorage() {
+export function browserStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 

@@ -124,4 +124,18 @@ class LlmAiClientTest {
     void nullRunReturnsEmpty() {
         assertThat(client("k").review("q", "c", "i", "o", null)).isEmpty();
     }
+
+    @Test
+    void geminiWrongKeyIs400ButStillRejected() {
+        assertThat(LlmAiClient.problem(badRequest("{\"error\":{\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}")))
+            .isEqualTo("REJECTED");
+        assertThat(LlmAiClient.problem(badRequest("{\"error\":{\"message\":\"bad model\"}}")))
+            .isEqualTo("UNAVAILABLE");
+    }
+
+    private static RuntimeException badRequest(String body) {
+        return org.springframework.web.client.HttpClientErrorException.create(
+            org.springframework.http.HttpStatus.BAD_REQUEST, "Bad Request", new org.springframework.http.HttpHeaders(),
+            body.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8);
+    }
 }

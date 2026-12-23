@@ -467,7 +467,7 @@ class SubmissionPipelineTest {
     }
 
     private static boolean same(String a, String b) {
-        return SubmissionPipeline.sameValue(json(a), json(b));
+        return com.mentorlens.compare.RunComparer.sameValue(json(a), json(b));
     }
 
     @Test

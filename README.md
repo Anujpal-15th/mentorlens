@@ -80,7 +80,7 @@ More detail: [architecture](docs/architecture.md) and [API contract](docs/api-co
 | Step recording | Python's `sys.settrace` | Saves each line and its variable values, which the visualization is drawn from |
 | Sandbox | Docker | Runs untrusted code in a throwaway container with no network, plus time and memory limits |
 | Database | PostgreSQL | Stores submissions, results, hints and progress |
-| AI | Google Gemini API | Writes the correct version, explanation, hints and complexity estimate; the key stays on the server |
+| AI | Google Gemini API, or a student's own Gemini, OpenAI, Anthropic or OpenRouter key | Writes the correct version, explanation, hints and complexity estimate; the server's key stays on the server, and saved keys are stored encrypted |
 
 Python is the first supported language for submitted code.
 
@@ -139,7 +139,6 @@ Each folder's README has more detail:
 
 - More languages: Java and C++
 - Repo explainer: link a repository, then explore it through AI explanations and diagrams
-- Users adding their own AI API key
 
 ## Contributing
 

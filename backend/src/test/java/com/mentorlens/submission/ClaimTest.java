@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import com.mentorlens.auth.User;
@@ -65,5 +67,33 @@ class ClaimTest {
         } finally {
             release.countDown();
         }
+    }
+
+    @Test
+    void oneStudentRunsOneAtATimeWithoutHoldingUpOthers() throws Exception {
+        User a = users.save(new User("busy@x.com", "hash"));
+        User b = users.save(new User("other@x.com", "hash"));
+        Submission a1 = submissions.save(new Submission(a, "python", "q", "code", "in", "out"));
+        Submission a2 = submissions.save(new Submission(a, "python", "q", "code", "in", "out"));
+        Submission a3 = submissions.save(new Submission(a, "python", "q", "code", "in", "out"));
+        Submission b1 = submissions.save(new Submission(b, "python", "q", "code", "in", "out"));
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(pipeline).process(a1.getId());
+
+        try {
+            for (Submission s : new Submission[] {a1, a2, a3, b1}) queue.enqueue(s.getId());
+
+            verify(pipeline, timeout(2000)).process(b1.getId());
+            verify(pipeline, after(500).never()).process(a2.getId());
+            verify(pipeline, never()).process(a3.getId());
+            assertEquals(SubmissionStatus.QUEUED, submissions.findById(a2.getId()).get().getStatus());
+        } finally {
+            release.countDown();
+        }
+        verify(pipeline, timeout(2000)).process(a2.getId());
+        verify(pipeline, timeout(2000)).process(a3.getId());
     }
 }

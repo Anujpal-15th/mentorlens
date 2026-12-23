@@ -8,10 +8,35 @@ import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
 
 public class RunComparer {
+    private static final double TOLERANCE = 1e-5;
+
+    /** JSON equality, except numbers may differ by TOLERANCE, at any depth. */
+    public static boolean sameValue(JsonNode a, JsonNode b) {
+        if (a.isNumber() && b.isNumber()) {
+            if (a.isIntegralNumber() && b.isIntegralNumber()) {
+                return a.bigIntegerValue().equals(b.bigIntegerValue()); // doubles would blur large integers
+            }
+            double x = a.asDouble(Double.NaN);
+            double y = b.asDouble(Double.NaN);
+            return x == y || Math.abs(x - y) <= TOLERANCE; // == covers infinities
+        }
+        if (a.isArray() && b.isArray()) {
+            if (a.size() != b.size()) return false;
+            for (int i = 0; i < a.size(); i++) {
+                if (!sameValue(a.get(i), b.get(i))) return false;
+            }
+            return true;
+        }
+        if (a.isObject() && b.isObject()) {
+            return a.size() == b.size()
+                && a.propertyNames().stream().allMatch(n -> b.has(n) && sameValue(a.get(n), b.get(n)));
+        }
+        return a.equals(b);
+    }
 
     /**
      * Finds the first step where a variable present in both runs has a different value.
-     * Steps are walked by index, variables in name order; JSON values are compared structurally.
+     * Steps are walked by index, variables in name order; values are compared with {@link #sameValue}.
      * The reported line is the previous step's line, since that line caused the change.
      * Returns empty if the runs are identical, or if fewer than half the variable names are shared
      * (shared names divided by all distinct names across both runs), since the runs are then
@@ -31,7 +56,7 @@ public class RunComparer {
             for (String name : names) {
                 JsonNode va = a.variables().get(name);
                 JsonNode vb = b.variables().get(name);
-                if (!va.equals(vb)) {
+                if (!sameValue(va, vb)) {
                     int line = i > 0 ? yours.get(i - 1).line() : a.line();
                     return Optional.of(new FirstDifference(a.step(), line, name, va, vb));
                 }

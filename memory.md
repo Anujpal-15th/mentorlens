@@ -2,12 +2,12 @@
 
 Read this first to pick the project back up. Update it after every finished task.
 
-Last updated: 26 Nov 2026
+Last updated: 23 Dec 2026
 
 ## What this is
 MentorLens helps students whose LeetCode-style code fails. They paste the question, their `Solution` code and the failing test. It really runs the code, shows it step by step beside a verified correct version, stops at the first difference, and explains the mistake with hints before the answer.
 
-The repo explainer, developer code review and users' own API keys are for later.
+The repo explainer and developer code review are for later. Users' own API keys are built (Settings page).
 
 ## Where to find things
 | What | Where |
@@ -86,7 +86,7 @@ Backend tasks are done. Remaining, in order:
 11. If Aryan does analysis: make the backend call `/analyze`.
 
 ## Frontend, 26 Nov
-Anuj chose to have Claude build the frontend (originally Abhi's). Run with `python -m http.server 5173 --directory frontend`; the backend only allows CORS from port 5173. `result.html?sample=1` replays the real recorded Two Sum runs with example hint text, clearly labelled, for demos. 35 `node --test` tests. Tested live against the real backend on PostgreSQL: sign-up with consent, submit, then FAILED "runner unavailable" as expected. The project report is `D:/Download/pdf/MentorLens_Project_Report_v2`.
+Anuj chose to have Claude build the frontend (originally Abhi's). Run with `python frontend/serve.py`; the backend only allows CORS from port 5173. `result.html?sample=1` replays the real recorded Two Sum runs with example hint text, clearly labelled, for demos. 35 `node --test` tests. Tested live against the real backend on PostgreSQL: sign-up with consent, submit, then FAILED "runner unavailable" as expected. The project report is `D:/Download/pdf/MentorLens_Project_Report_v2`.
 
 ## Dashboard, motion and UX (23 Dec, branch `anuj-dashboard-ux`)
 - **Backend:** `GET /api/submissions` returns the student's own rows, newest first, at most 50: `id, status, question` (140 characters), `createdAt, score, firstDifferenceLine, hintLevel`. It never returns code. 129 backend tests.
@@ -156,6 +156,19 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **Consent text:** now says "Google Gemini, or one I choose in Settings".
 - **Tests:** backend 165, frontend 57.
 
+## Company iteration, round 3 (23 Dec, branch `anuj-iteration-3`)
+- **Own AI key:**
+  - An unreadable key never falls back to the server key.
+  - The result has `ownKeyProblem` (`UNREADABLE`, `REJECTED`, `NO_CREDIT`, `UNAVAILABLE`), shown in plain words with a link to Settings.
+  - Refused keys don't use up the 20 daily AI uses.
+  - Each key is encrypted for its owner only, and `AI_KEY_SECRET` needs at least 32 characters. Keys saved before round 3 must be saved again.
+  - Test key: 30 a minute across all students, 5 a minute each.
+- **Queue:** one submission per student at a time.
+- **First difference:** uses the same number tolerance as the output check.
+- **Frontend:** copied helpers merged into `ui.js`, `motion.js` and `format.js`; one name for the sample link.
+- **Tests:** backend 188, frontend 62.
+- **Next:** round 4 with 10 frontend and 10 backend agents (Anuj's request), focused on graphics and motion.
+
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.
 - Errors use `{"detail": ...}`; the contract uses `{"error": ...}`.
@@ -176,7 +189,7 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - Never run end to end with a real runner or real Gemini.
 - Team chat is the WhatsApp group "Circle". Claude drafts messages, and Anuj approves each before it's sent.
 - Failed AI calls count toward the daily limit of 20, which can overshoot by 3.
-- `1.0` and `1` count as different. Questions with several valid answers can be wrongly marked as failing.
+- Numbers within 1e-5 count as equal, so `1` equals `1.0`. Questions with several valid answers can be wrongly marked as failing.
 - Docker sandbox tests don't run in automatic checks.
 - Assign pilot groups before students start, because unassigned students see the comparison.
 

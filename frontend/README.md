@@ -24,10 +24,10 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 | --- | --- |
 | `index.html` | Landing page with an animated hero (Two Sum replay to the first difference), how it works and features. |
 | `dashboard.html` | Progress: stat tiles, score trend, status breakdown, recent submissions from `GET /api/submissions`. Polls while any are queued or running. `?sample=1` shows example data without login. Default page after login. |
-| `login.html` | Log in or sign up in one card. Sign-up needs the consent box (code is sent to Google Gemini) and sends `"consent": true`. |
+| `login.html` | Log in or sign up in one card. Sign-up needs the consent box (code is sent to a third-party AI provider: Google Gemini, or the one chosen in Settings) and sends `"consent": true`. |
 | `workspace.html` | Question, Monaco editor (starts empty with placeholders; Load example fills Two Sum, Clear empties it; the draft autosaves), failing test input and expected output, the third-party AI notice. Submits `POST /api/submissions` and goes to `result.html?id=<id>`. Shows 400 and 429 messages. |
-| `settings.html` | Login required. Your email, and your own AI key (Google Gemini, OpenAI, Anthropic Claude or OpenRouter): save, test or remove it via `GET /api/me` and `PUT`/`DELETE`/`POST /api/me/ai-key[/test]`. The key is sent once, never shown again and not kept in the browser. |
-| `result.html?id=<id>` | Polls `GET /api/submissions/{id}` every 2 seconds (Queued with position, Running, Done, Failed). Reload-safe: it only reads the id from the URL and never resubmits. Shows the verdict, the side-by-side replay, the AI mentor panel (What / Where / Why, hint ladder 1 to 4 via `GET /api/submissions/{id}/hints/next`) and score, complexity and mistake type. |
+| `settings.html` | Login required. Your email, and your own AI key (Google Gemini, OpenAI, Anthropic Claude or OpenRouter): save, test or remove it via `GET /api/me` and `PUT`/`DELETE`/`POST /api/me/ai-key[/test]`. The key is sent once, never shown again and not kept in the browser. Says so when the saved key can no longer be read. |
+| `result.html?id=<id>` | Polls `GET /api/submissions/{id}` every 2 seconds (Queued with position, Running, Done, Failed). Reload-safe: it only reads the id from the URL and never resubmits. Shows the verdict, the side-by-side replay, the AI mentor panel (What / Where / Why, hint ladder 1 to 4 via `GET /api/submissions/{id}/hints/next`) and score, complexity and mistake type. Explains why your own AI key was not used (`ownKeyProblem`), with a link to Settings. |
 | `result.html?sample=1` | Sample mode, no login or backend needed. Built from the two real recorded traces in `sample/` (copies of `backend/src/test/resources/traces/`). The explanation and hints are example text, and the page says so. Hints are local. |
 
 ### Replay
@@ -49,11 +49,15 @@ The result API does not return the submitted code, so the workspace keeps it in 
 | `js/api.js` | Backend client: token header, `{error}` messages, 401 clears the token and goes to login. No DOM. |
 | `js/replay.js` | `createReplay(yours, correct, firstDifference)`, variable diffing, the first-difference sentence. No DOM. |
 | `js/result-model.js` | URL parsing, polling with retry, progress and result view-models, hint ladder, line diff. No DOM. |
-| `js/format.js`, `js/sample.js` | Value formatting; sample code, hints and result. No DOM. |
+| `js/format.js`, `js/sample.js` | Value formatting and score colour bands; sample code, hints and result. No DOM. |
+| `js/dashboard-model.js` | Dashboard summaries, score series and example rows. No DOM. |
 | `js/settings-model.js` | Provider list, key form checks, the saved-key line. No DOM. |
 | `js/drawings.js` | `draw(value)` and in-place updates for pointer animation. |
-| `js/ui.js` | DOM helpers, icons, top bar, auth guard. |
-| `js/login.js`, `js/workspace.js`, `js/result.js`, `js/settings.js` | Page scripts. |
+| `js/ui.js` | DOM helpers, icons, top bar, auth guard, spinner, Show/Hide, Python highlighting, browser storage. |
+| `js/motion.js` | Reveal on scroll, expand, count-up, the reduced-motion check. |
+| `js/login.js`, `js/workspace.js`, `js/result.js`, `js/settings.js`, `js/dashboard.js`, `js/landing.js` | Page scripts. |
+| `css/` | `app.css` (shared), `landing.css`, `dashboard.css`. |
+| `serve.py`, `sample/`, `tests/` | Dev server, recorded sample runs, `node --test` files. |
 
 All server and user text is rendered with `textContent`; nothing uses `innerHTML`.
 
