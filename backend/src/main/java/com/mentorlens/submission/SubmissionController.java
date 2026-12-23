@@ -129,6 +129,9 @@ class SubmissionController {
         body.put("error", s.status == SubmissionStatus.FAILED ? s.error : null);
         body.put("result", s.status == SubmissionStatus.DONE && s.resultJson != null
             ? json.readTree(s.resultJson) : null);
+        // The owner's own words, so the replay works in any browser.
+        body.put("submitted", Map.of("code", s.code, "question", s.question,
+            "inputText", s.failingInput, "expectedText", s.failingExpected));
         return body;
     }
 }

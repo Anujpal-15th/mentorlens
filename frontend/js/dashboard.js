@@ -11,10 +11,15 @@ const sample = new URLSearchParams(location.search).get('sample') === '1';
 
 const STATUS = {
   DONE: { label: 'Done', pill: 'pill-good', icon: 'check' },
-  FAILED: { label: 'Failed', pill: 'pill-bad', icon: 'x' },
+  FAILED: { label: 'Not finished', pill: '', icon: 'info' }, // the analysis stopped, whatever the code does
   RUNNING: { label: 'Running', pill: 'pill-accent', icon: 'play' },
   QUEUED: { label: 'Queued', pill: 'pill-warn', icon: 'info' },
 };
+
+// A finished run says whether the student's test passed.
+const statusOf = (item) => (item.status === 'DONE' && typeof item.passed === 'boolean'
+  ? item.passed ? { label: 'Solved', pill: 'pill-good', icon: 'check' } : { label: 'Needs work', pill: 'pill-bad', icon: 'x' }
+  : STATUS[item.status] || { label: item.status || 'Unknown', pill: '', icon: 'info' });
 
 let shown = null; // JSON of the list on screen, so an unchanged poll does not repaint
 let series = [];
@@ -179,8 +184,9 @@ function drawChart(host) {
 
 function breakdown(s) {
   const parts = [
-    ['done', 'Done', s.byStatus.done],
-    ['failed', 'Failed', s.byStatus.failed],
+    ['done', 'Solved', s.solved],
+    ['work', 'Needs work', s.byStatus.done - s.solved],
+    ['failed', 'Not finished', s.byStatus.failed],
     ['pending', 'Queued or running', s.byStatus.pending],
   ];
   return el('div', { class: 'stack' },
@@ -194,7 +200,7 @@ function breakdown(s) {
 
 function recent(list) {
   return el('ul', { class: 'recent' }, list.map((item) => {
-    const st = STATUS[item.status] || { label: item.status || 'Unknown', pill: '', icon: 'info' };
+    const st = statusOf(item);
     const hasScore = Number.isFinite(item.score);
     const score = hasScore ? Math.round(item.score) : null;
     const tone = hasScore ? `pill-${scoreTone(score)}` : '';

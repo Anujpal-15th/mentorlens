@@ -1,6 +1,6 @@
 // Result page: waiting state, verdict, side-by-side replay, AI mentor panel.
 import {
-  api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, storeSubmission, loadJson, toast,
+  api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, loadJson, toast,
   spinner, draftKey, highlight,
 } from './ui.js';
 import {
@@ -71,7 +71,6 @@ async function resubmit(e) {
   const { code, question, inputText, expectedText } = S.meta;
   try {
     const reply = await api.submit({ language: 'python', question, code, failingTest: { inputText, expectedText } });
-    storeSubmission(reply.id, S.meta);
     location.assign(`result.html?id=${encodeURIComponent(reply.id)}`);
   } catch (err) {
     if (err.status === 401) return;
@@ -169,7 +168,7 @@ function buildPane(side) {
   let note = null;
   if (code == null) {
     note = el('div', { class: 'pane-note' }, mine
-      ? 'Your code is not stored in this browser, so only line numbers are shown.'
+      ? 'Your code could not be loaded, so only line numbers are shown.'
       : 'The correct code stays hidden until hint level 4. The lines it ran and its variables are real.');
   }
   const root = el('div', { class: 'pane' },
@@ -615,7 +614,11 @@ async function loadSubmission() {
   renderStatus({ status: 'QUEUED', queuePosition: 0 });
   let waited = false;
   try {
-    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => { if (s.status !== 'DONE') { waited = true; renderStatus(s); } } });
+    const sub = await pollSubmission(api, S.id, { onUpdate: (s) => {
+      S.meta = s.submitted || null;
+      S.studentCode = S.meta?.code ?? null;
+      if (s.status !== 'DONE') { waited = true; renderStatus(s); }
+    } });
     if (sub.status === 'DONE' && sub.result) {
       renderResult(sub);
       if (waited) { // the visitor was watching the spinner: say what happened and take them to it
@@ -636,7 +639,5 @@ if (loc.sample) loadSample();
 else if (!loc.id) renderEmpty();
 else if (requireAuth()) {
   S.id = loc.id;
-  S.meta = loadJson(`mentorlens.sub.${loc.id}`);
-  S.studentCode = typeof S.meta?.code === 'string' ? S.meta.code : null;
   loadSubmission();
 }

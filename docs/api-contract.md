@@ -85,6 +85,7 @@ The signed-in student's own submissions, newest first, at most 50. No body. A st
   "queuePosition": 0,
   "stage": null,
   "error": null,
+  "submitted": { "code": "class Solution: ...", "question": "Two Sum ...", "inputText": "numbers = [2,7,11,15], target = 9", "expectedText": "[1,2]" },
   "result": {
     "outcome": "NORMAL",
     "error": null,

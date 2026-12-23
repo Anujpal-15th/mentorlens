@@ -41,7 +41,7 @@ The backend URL defaults to `http://localhost:8080`. To change it, open **Server
 - When `correctTrace` or `firstDifference` is null, only your run is shown, with the reason.
 - The correct code is only shown at hint level 4, in sample mode too. Before that the correct pane shows line numbers and variables without source.
 
-The result API does not return the submitted code, so the workspace keeps it in `localStorage` (`mentorlens.sub.<id>`) for the replay panes. On another browser the panes show line numbers only. Revealed hint texts are kept as `mentorlens.hints.<id>`; the level 4 correct code is never stored, and the page offers to fetch it again (level 4 repeats).
+The replay panes use the code in the reply's `submitted` field; no submitted code is kept in the browser. Revealed hint texts are kept as `mentorlens.hints.<id>`; the level 4 correct code is never stored, and the page offers to fetch it again (level 4 repeats).
 
 ## Code layout
 
