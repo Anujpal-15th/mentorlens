@@ -111,15 +111,17 @@ public class AiProviders {
 
     /** Uses the model picked when the key was saved. Picks again when there is none or it no longer exists. */
     public String complete(AiKey key, String prompt) {
+        HttpClientErrorException refused = null;
         if (key.model() != null) {
             try {
                 return send(key, prompt);
-            } catch (HttpClientErrorException.NotFound e) {
-                // retired since the key was saved
+            } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
+                refused = e; // retired since, or a wrong name from when students typed it (OpenRouter answers 400)
             }
         }
         String model = pickModel(key.provider(), key.apiKey());
         if (model == null) throw new IllegalStateException("no suitable model for this key");
+        if (refused != null && model.equals(key.model())) throw refused; // the model was not the problem
         return send(new AiKey(key.provider(), model, key.apiKey()), prompt);
     }
 

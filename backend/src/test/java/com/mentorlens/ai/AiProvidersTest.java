@@ -186,6 +186,23 @@ class AiProvidersTest {
         }
     }
 
+    @Test
+    void aWrongModelNameIsReplacedButOtherBadRequestsAreNotRetried() {
+        String chat = "https://openrouter.ai/api/v1/chat/completions";
+        server.expect(requestTo(chat)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        replies("https://openrouter.ai/api/v1/key", "{}");
+        server.expect(requestTo(chat)).andExpect(content().json("{\"model\":\"openrouter/auto\"}"))
+                .andRespond(withSuccess(CHAT, MediaType.APPLICATION_JSON));
+        assertThat(ask(AiProvider.OPENROUTER, "OpenRouter")).isEqualTo("hi");
+        server.verify();
+        server.reset();
+
+        server.expect(requestTo(chat)).andRespond(withStatus(HttpStatus.BAD_REQUEST));
+        replies("https://openrouter.ai/api/v1/key", "{}");
+        assertThatThrownBy(() -> ask(AiProvider.OPENROUTER, "openrouter/auto")).isInstanceOf(RestClientResponseException.class);
+        server.verify();
+    }
+
     private static String models(String... ids) {
         return "{\"data\":[" + java.util.Arrays.stream(ids).map(i -> "{\"id\":\"" + i + "\"}")
                 .collect(java.util.stream.Collectors.joining(",")) + "]}";
