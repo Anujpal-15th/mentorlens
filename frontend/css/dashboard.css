@@ -1,27 +1,32 @@
 /* Progress dashboard. Tokens and shared components come from app.css. */
-#dash { display: flex; flex-direction: column; gap: 18px; }
+#dash { display: flex; flex-direction: column; gap: 36px; }
 .dash-error { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
 .dash-error .alert { flex: 1; min-width: 240px; }
 
-.kpis { display: grid; grid-template-columns: minmax(0, 1.8fr) repeat(3, minmax(0, 1fr)); gap: 14px; }
-.kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
-.kpi-label { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
-.kpi-note { color: var(--muted); font-size: 0.8rem; }
-.kpi-value { font-size: 1.6rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.kpi-main .kpi-label { color: var(--ink); }
-.kpi-main .kpi-value { font-size: 2.6rem; font-weight: 700; }
+/* No boxes here: the page is one sheet, divided by hairlines. */
+#dash .card { border: 0; border-radius: 0; background: none; }
+#dash .card-head { border: 0; padding: 0 0 14px; }
+#dash .card-body { padding: 0; }
+#dash > .card { border-top: 1px solid var(--border); padding-top: 28px; }
+#dash .kpis { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--border); }
+#dash .kpi { padding: 22px 24px; display: flex; flex-direction: column; gap: 2px; }
+#dash .kpi-main { padding-left: 0; }
+#dash .kpi + .kpi { border-left: 1px solid var(--border); }
+.kpi-label { color: var(--muted); font-size: 0.9rem; }
+.kpi-note { color: var(--muted); font-size: 0.84rem; }
+.kpi-value { font-size: 2.4rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .kpi-of { color: var(--muted); font-weight: 500; }
 .meter { display: block; height: 6px; margin-top: auto; border-radius: 3px; overflow: hidden; background: var(--border); }
 .meter span { display: block; height: 100%; background: var(--good); transform-origin: left; }
 
-.dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
-.dash-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 36px 56px; align-items: stretch; }
+.dash-col { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
 
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { font: 500 11px var(--font-mono); fill: var(--muted); }
 .chart .last-value { font-size: 13px; font-weight: 600; fill: var(--ink); }
 .chart .grid { stroke: var(--border); }
-.chart .area { fill: var(--accent); opacity: 0.08; }
+.chart .area { fill: none; }
 .chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .chart .hit { fill: transparent; }
 .chart .dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
@@ -34,18 +39,18 @@
 .cal-wrap { max-width: 300px; }
 .cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
 .cal > span { aspect-ratio: 1; border-radius: 3px; }
-.level-0 { background: var(--border); }
-.level-1 { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
-.level-2 { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
-.level-3 { background: color-mix(in srgb, var(--accent) 78%, var(--surface)); }
-.level-4 { background: var(--accent); }
+.level-0 { background: #edf1f1; }
+.level-1 { background: color-mix(in srgb, var(--run-correct) 38%, var(--surface)); }
+.level-2 { background: color-mix(in srgb, var(--run-correct) 58%, var(--surface)); }
+.level-3 { background: color-mix(in srgb, var(--run-correct) 80%, var(--surface)); }
+.level-4 { background: var(--run-correct); }
 .cal-axis { display: flex; justify-content: space-between; margin-top: 6px; }
 .cal-axis, .cal-note { color: var(--muted); font-size: 0.8rem; }
 
-.stackbar { display: flex; gap: 3px; height: 18px; border-radius: 9px; overflow: hidden; }
+.stackbar { display: flex; gap: 3px; height: 10px; border-radius: 5px; overflow: hidden; }
 .seg { flex-basis: 0; min-width: 6px; }
 .seg-done { background: var(--good); }
-.seg-failed { background: var(--bad); }
+.seg-failed { background: var(--run-yours); }
 .seg-pending { background: var(--warn); }
 .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .legend li { display: flex; align-items: center; gap: 10px; }
@@ -53,9 +58,9 @@
 .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 
 .recent { list-style: none; margin: -8px 0; padding: 0; }
-.recent li { display: grid; grid-template-columns: minmax(0, 1fr) 100px 90px 80px; gap: 12px; align-items: center; padding: 12px 0; }
+.recent li { display: grid; grid-template-columns: minmax(0, 1fr) 110px 100px 80px; gap: 16px; align-items: center; padding: 14px 0; }
 .recent li + li { border-top: 1px solid var(--border); }
-.recent .pill { justify-self: start; }
+.recent .pill { justify-self: start; border: 0; background: none; padding: 0; font-size: 0.88rem; font-weight: 500; }
 .recent li > :last-child { justify-self: end; }
 .recent .pill svg { width: 13px; height: 13px; }
 .recent-main { display: flex; flex-direction: column; min-width: 0; }
@@ -73,17 +78,15 @@
 @keyframes pulse-skeleton { to { opacity: 0.5; } }
 
 @media (max-width: 960px) {
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .kpi-main { grid-column: 1 / -1; }
+  #dash .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #dash .kpi { padding: 16px 0 16px 16px; }
+  #dash .kpi-main { grid-column: 1 / -1; padding-left: 0; border-bottom: 1px solid var(--border); }
+  #dash .kpi-main + .kpi { border-left: 0; padding-left: 0; }
   .dash-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .recent li { grid-template-columns: auto auto 1fr; gap: 8px; }
   .recent-main { grid-column: 1 / -1; }
-}
-@media (max-width: 420px) {
-  .kpis { grid-template-columns: minmax(0, 1fr); }
-  .kpi-main { grid-column: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .enter .chart .line { animation: none; }

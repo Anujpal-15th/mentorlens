@@ -1,8 +1,8 @@
 /* Illustrations (js/graphics.js). Without motion every drawing shows its finished state. */
 .illustration { display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto 14px; }
 .illustration .line, .illustration .lock, .illustration .ring { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.illustration .line-yours { stroke: var(--bad); }
-.illustration .line-correct { stroke: var(--good); }
+.illustration .line-yours { stroke: var(--run-yours); }
+.illustration .line-correct { stroke: var(--run-correct); }
 .illustration .lock { stroke: var(--accent); }
 .illustration .ring { stroke: var(--accent); }
 .illustration .track { opacity: 0.18; }

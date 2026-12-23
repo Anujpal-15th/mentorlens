@@ -67,7 +67,7 @@ Submissions end as `FAILED` until the runner service has its `POST /run` endpoin
 | `AI_KEY_SECRET` | derived from `JWT_SECRET` | Encrypts the API keys students save. At least 32 characters when set, or startup fails. Without it, changing `JWT_SECRET` makes saved keys unreadable. |
 | `app.ai.model` (or `APP_AI_MODEL`) | `gemini-flash-latest` | AI model name. |
 | `app.runner.url` (or `APP_RUNNER_URL`) | `http://localhost:8000` | Address of the runner service. |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact origins allowed to call the API. A wildcard stops startup. |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated exact origins allowed to call the API. A wildcard stops startup. |
 | `ALLOWED_EMAIL_DOMAIN` | none | When set, only emails at exactly this domain can register. When unset, registration is open. |
 
 The `app.*` names are properties: in `.env` write them in the dotted form, and as environment variables use the upper-case form.

@@ -4,7 +4,7 @@
 
 /* A changed variable: old → new, with one flash when the step is first shown. */
 .vars tr.is-changed td { position: relative; animation: none; }
-.vars tr.is-fresh td::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: rgba(250, 204, 21, 0.3); opacity: 0; animation: changed-flash var(--dur-3) var(--ease-out); }
+.vars tr.is-fresh td::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: rgba(228, 85, 45, 0.18); opacity: 0; animation: changed-flash var(--dur-3) var(--ease-out); }
 @keyframes changed-flash { from { opacity: 1; } to { opacity: 0; } }
 .vars .was { color: var(--code-muted); }
 
@@ -13,13 +13,13 @@
 .trace-split i { position: absolute; height: 2px; }
 .trace-split i.shared { left: 0; width: calc(100% * var(--at)); }
 .trace-split i.after { left: calc(100% * var(--at) + 14px); right: 0; }
-.trace-split i.yours { top: 8px; background: var(--bad); }
-.trace-split i.right { top: 12px; background: var(--good); }
+.trace-split i.yours { top: 8px; background: var(--run-yours); }
+.trace-split i.right { top: 12px; background: var(--run-correct); }
 .trace-split i.yours.after { top: 2px; }
 .trace-split i.right.after { top: 18px; }
 .trace-split svg { position: absolute; left: calc(100% * var(--at)); top: 0; fill: none; stroke-width: 2; }
-.trace-split path.yours { stroke: var(--bad); }
-.trace-split path.right { stroke: var(--good); }
+.trace-split path.yours { stroke: var(--run-yours); }
+.trace-split path.right { stroke: var(--run-correct); }
 .trace-split:not([hidden]) + input[type="range"]::-webkit-slider-runnable-track { background: transparent; }
 .trace-split:not([hidden]) + input[type="range"]::-moz-range-track { background: transparent; }
 .trace-split:not([hidden]) + input[type="range"]::-moz-range-progress { background: transparent; }

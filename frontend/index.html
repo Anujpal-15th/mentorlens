@@ -7,72 +7,63 @@
   <meta name="description" content="MentorLens runs your Python solution, compares it step by step with a verified correct run, and gives hints before answers.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/graphics.css">
   <link rel="stylesheet" href="css/landing.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ccircle cx='14' cy='14' r='7' fill='none' stroke='white' stroke-width='2.4'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M3 13h8c7 0 7-8 18-8' stroke='%23e4552d'/%3E%3Cpath d='M3 19h8c7 0 7 8 18 8' stroke='%230b7f6d'/%3E%3C/svg%3E">
   <script type="module" src="js/landing.js"></script>
 </head>
 <body class="landing">
   <header id="topbar" class="topbar"></header>
   <main>
     <section class="hero wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">AI code review and learning for Python</p>
-        <h1 id="hero-title">See exactly where your code <span>goes wrong.</span></h1>
-        <p class="lead">Paste your solution, the question and the failing test. MentorLens really runs it, finds the first step where it differs from a verified correct run, and gives you hints before the answer.</p>
-        <div class="row cta">
-          <a class="btn btn-primary" href="login.html" data-signed-in-href="dashboard.html" data-signed-in-text="Go to your dashboard">Get started</a>
+      <h1 id="hero-title">See the exact step where your code goes wrong</h1>
+      <div>
+        <p class="lead">MentorLens runs your solution beside a correct one, finds the first step where they differ, and gives you a hint before the answer.</p>
+        <div class="row">
+          <a class="btn btn-primary" href="workspace.html">Submit code</a>
           <a class="btn" href="result.html?sample=1">See the sample result</a>
         </div>
       </div>
-      <div class="demo">
-        <div class="demo-controls">
-          <div class="demo-toggle" role="group" aria-label="Code shown">
-            <button type="button" data-side="yours" aria-pressed="true">Your code</button>
-            <button type="button" data-side="correct" aria-pressed="false">Correct version</button>
-          </div>
-          <button type="button" class="demo-pause" id="demo-pause" aria-label="Pause animation">Pause</button>
-        </div>
-        <div id="demo" class="demo-frame" data-side="yours" role="img" aria-label="Animation of a Two Sum solution and its correct version running step by step. Two lines, your run and the correct run, travel together and split at step 8, line 9, where left is 1 in your run but should be 0.">
-          <div aria-hidden="true">
-            <div class="demo-head"><span>Two Sum · numbers = [2,7,11,15], target = 9</span><span id="demo-step" class="chip-dark"></span></div>
-            <div class="trace" id="trace"></div>
-            <div class="demo-panes">
-              <div class="demo-pane" data-pane="yours"><p>Your code</p><ol class="code" id="code-yours"></ol></div>
-              <div class="demo-pane" data-pane="correct"><p>Correct version · lines 9 and 11 swapped</p><ol class="code" id="code-correct"></ol></div>
-            </div>
-            <table class="vars">
-              <thead><tr><th>variable</th><th>your run</th><th>correct run</th></tr></thead>
-              <tbody id="demo-vars"></tbody>
-            </table>
-            <div class="demo-callout"><strong>First difference — step 8, line 9:</strong> left = 1, expected 0</div>
-          </div>
-        </div>
-      </div>
     </section>
 
-    <section class="band wrap" aria-labelledby="how-title">
-      <h2 id="how-title" class="section-title">How it works</h2>
+    <section class="stage" aria-label="Example: Two Sum">
+      <canvas id="strands" aria-hidden="true"></canvas>
+      <div class="demo-toggle" role="group" aria-label="Code shown">
+        <button type="button" data-side="yours" aria-pressed="true">Your run</button>
+        <button type="button" data-side="correct" aria-pressed="false">Correct run</button>
+      </div>
+      <div id="demo" class="demo" data-side="yours" role="img" aria-label="A Two Sum solution and its correct version run step by step, side by side. Both match for seven steps. At step 8 they part: line 9 moved left to 1, and in the correct run it is still 0.">
+        <div aria-hidden="true">
+          <div class="demo-head"><strong>Two Sum</strong><span class="mono">numbers = [2, 7, 11, 15], target = 9</span><span class="mono" id="demo-step"></span></div>
+          <div class="demo-panes">
+            <div class="demo-pane" data-pane="yours"><h3>Your run</h3><ol class="code" id="code-yours"></ol><p class="demo-vars" id="vars-yours"></p></div>
+            <div class="demo-pane" data-pane="correct"><h3>Correct run</h3><ol class="code" id="code-correct"></ol><p class="demo-vars" id="vars-correct"></p></div>
+          </div>
+          <p class="demo-say"><strong id="demo-label"></strong><span>Line 9 moved <span class="mono">left</span> to 1. In the correct run it is still 0.</span></p>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm demo-pause" id="demo-pause">Pause animation</button>
+    </section>
+
+    <section class="band wrap" id="how" aria-labelledby="how-title">
+      <h2 id="how-title">From failing test to the line that caused it</h2>
       <ol class="how">
-        <li data-line="paste"><h3>Paste</h3><p>Your Python <code>Solution</code> class, the question and the failing test.</p></li>
-        <li data-line="run"><h3>We run it</h3><p>Your code is executed for real and every step is recorded.</p></li>
-        <li data-line="compare"><h3>Compare with a verified run</h3><p>An AI-written correct version is run too, checked, then compared with yours.</p></li>
-        <li data-line="fix"><h3>Hints before answers</h3><p>You get a nudge first. The full answer comes last, when you ask.</p></li>
+        <li><h3>Paste your code</h3><p>Your Python <code>Solution</code> class, the question and the test it fails.</p></li>
+        <li><h3>Both versions run</h3><p>Yours runs for real and every step is recorded. A correct version, written by AI and checked by running it, runs too.</p></li>
+        <li><h3>You see where they part</h3><p>Replay both runs together and stop at the first step that differs, with the line and the value.</p></li>
+        <li><h3>Hints come first</h3><p>Four levels, from a question to the corrected code. You decide how far to go.</p></li>
       </ol>
     </section>
 
-    <section class="band wrap" aria-labelledby="features-title">
-      <h2 id="features-title" class="section-title">Built to help you learn, not just pass</h2>
-      <ul class="features">
-        <li><h3>Real execution trace</h3><p>Lines and variables come from actually running your code, not from a guess. Replay it step by step.</p></li>
-        <li><h3>First-difference finder</h3><p>The first step where your run and the correct run part ways, with the line and the value.</p></li>
-        <li><h3>Hint ladder</h3><p>Four levels, from a gentle question to the corrected code. Climb only as far as you need.</p></li>
-        <li><h3>Quality score</h3><p><span class="mono">Q = 100 − 15·bugs − 5·style</span>, from 0 to 100, so you can see what to clean up.</p></li>
-        <li><h3>Privacy, plainly</h3><p>Code runs in MentorLens’s own sandbox. Your question and code are sent to Google Gemini, or the AI provider you choose, to write the explanations.</p></li>
-        <li><h3>Progress dashboard</h3><p>Look back at your submissions and mistakes. <a href="dashboard.html?sample=1">See the sample dashboard</a></p></li>
-      </ul>
+    <section class="band wrap facts" aria-labelledby="facts-title">
+      <h2 id="facts-title">Good to know</h2>
+      <dl>
+        <div><dt>Where your code goes</dt><dd>It runs in MentorLens’s own sandbox. Your question, code and test are sent to Google Gemini, or the AI provider you choose in Settings, to write the explanation.</dd></div>
+        <div><dt>What the score means</dt><dd>It starts at 100 and drops 15 for each bug and 5 for each style problem.</dd></div>
+        <div><dt>Looking back</dt><dd>Every submission is kept, with your scores over time. <a href="dashboard.html?sample=1">See the sample dashboard</a></dd></div>
+      </dl>
     </section>
   </main>
   <footer class="foot">

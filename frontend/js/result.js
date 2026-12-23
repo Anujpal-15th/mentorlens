@@ -174,7 +174,7 @@ function buildPane(side) {
   }
   const root = el('div', { class: 'pane' },
     el('div', { class: 'pane-head' },
-      el('div', { class: 'pane-title' }, el('span', { class: 'swatch', style: { background: mine ? '#818cf8' : '#34d399' } }), mine ? 'Your run' : 'Verified correct run'),
+      el('div', { class: 'pane-title' }, el('span', { class: 'swatch', style: { background: mine ? 'var(--run-yours)' : 'var(--run-correct)' } }), mine ? 'Your run' : 'Verified correct run'),
       chips),
     list, note,
     el('div', { class: 'pane-section' }, el('h3', {}, 'Variables'), el('table', { class: 'vars' },
