@@ -2,10 +2,10 @@ package com.mentorlens.submission;
 
 import com.mentorlens.NoNul;
 import com.mentorlens.ai.AiCallException;
+import com.mentorlens.ai.AiClient;
 import com.mentorlens.ai.AiKey;
 import com.mentorlens.ai.AiTests;
 import com.mentorlens.ai.KeyCrypto;
-import com.mentorlens.ai.LlmAiClient;
 import com.mentorlens.auth.FixedWindow;
 import com.mentorlens.auth.User;
 import com.mentorlens.auth.UserRepository;
@@ -49,14 +49,14 @@ class TestController {
 
     private final UserRepository users;
     private final KeyCrypto crypto;
-    private final LlmAiClient ai;
+    private final AiClient ai;
     private final RunnerClient runner;
     // ponytail: in memory, so a restart resets the daily counts; count rows in the database if cost matters
     private final FixedWindow<UUID> minute = new FixedWindow<>(PER_MINUTE, 60_000, System::currentTimeMillis);
     private final FixedWindow<UUID> day = new FixedWindow<>(PER_DAY, DAY, System::currentTimeMillis);
     private final FixedWindow<String> serverKey = new FixedWindow<>(SERVER_KEY_PER_DAY, DAY, System::currentTimeMillis);
 
-    TestController(UserRepository users, KeyCrypto crypto, LlmAiClient ai, RunnerClient runner) {
+    TestController(UserRepository users, KeyCrypto crypto, AiClient ai, RunnerClient runner) {
         this.users = users;
         this.crypto = crypto;
         this.ai = ai;

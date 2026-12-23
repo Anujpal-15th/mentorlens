@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,27 +54,27 @@ public class LlmAiClient implements AiClient {
             log.warn("AI_API_KEY is not set; AI feedback disabled");
             return Optional.empty();
         }
-        int lines = (int) code.lines().count();
-        return ask(key, buildPrompt(question, code, inputText, expectedText, run),
-                reply -> AiFeedbackParser.parse(reply, lines));
+        return ask(key, () -> buildPrompt(question, code, inputText, expectedText, run),
+                reply -> AiFeedbackParser.parse(reply, (int) code.lines().count()));
     }
 
-    /** False when only students with their own key can use the AI. */
+    @Override
     public boolean hasServerKey() {
         return server.apiKey() != null && !server.apiKey().isBlank();
     }
 
-    /** Works out the question and inputs to try. A null key means the server's key. */
+    @Override
     public Optional<AiTests> writeTests(String question, String code, AiKey key) {
         StringBuilder sb = new StringBuilder(TEST_INSTRUCTIONS).append('\n');
         section(sb, "QUESTION", question == null || question.isBlank() ? "(not given)" : question, false);
         section(sb, "STUDENT_CODE", code, false);
-        return ask(key == null ? server : key, sb.toString(), AiFeedbackParser::parseTests);
+        return ask(key == null ? server : key, sb::toString, AiFeedbackParser::parseTests);
     }
 
     /** One retry, only on an invalid reply; an API failure throws at once. */
-    private <T> Optional<T> ask(AiKey key, String prompt, Function<String, Optional<T>> parse) {
+    private <T> Optional<T> ask(AiKey key, Supplier<String> writePrompt, Function<String, Optional<T>> parse) {
         try {
+            String prompt = writePrompt.get();
             for (int attempt = 0; attempt < 2; attempt++) {
                 Optional<T> parsed = parse.apply(providers.complete(key, prompt));
                 if (parsed.isPresent()) return parsed;
