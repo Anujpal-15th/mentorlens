@@ -42,23 +42,51 @@ class Unsupported(Exception):
 
 # ---------------------------------------------------------------- reading the code and the test
 
+def _callables(body, skip_self):
+    found = []
+    for f in body:
+        if isinstance(f, ast.FunctionDef) and not f.name.startswith("_"):
+            static = any(getattr(d, "id", "") == "staticmethod" for d in f.decorator_list)
+            args = (f.args.posonlyargs + f.args.args)[1 if skip_self and not static else 0:]
+            if f.args.vararg or f.args.kwarg or f.args.kwonlyargs:
+                raise Unsupported("Methods with *args or keyword-only parameters are not supported yet.")
+            names = [a.arg for a in args]
+            found.append((f.name, names, names[:len(names) - len(f.args.defaults)], f))
+    return found
+
+
 def find_methods(tree):
-    """[(name, [parameters], [required], node)] for each public method of class Solution."""
+    """[(name, [parameters], [required], node)] for each public method of class Solution, or, when
+    there is no such class, for each plain function."""
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name == "Solution":
-            found = []
-            for f in node.body:
-                if isinstance(f, ast.FunctionDef) and not f.name.startswith("_"):
-                    static = any(getattr(d, "id", "") == "staticmethod" for d in f.decorator_list)
-                    args = (f.args.posonlyargs + f.args.args)[0 if static else 1:]
-                    if f.args.vararg or f.args.kwarg or f.args.kwonlyargs:
-                        raise Unsupported("Methods with *args or keyword-only parameters are not supported yet.")
-                    names = [a.arg for a in args]
-                    found.append((f.name, names, names[:len(names) - len(f.args.defaults)], f))
+            found = _callables(node.body, skip_self=True)
             if not found:
                 raise Unsupported("Class Solution has no method to run.")
             return found
-    raise Unsupported("Paste your code as a class named Solution with one method, as LeetCode shows it.")
+    found = _callables(tree.body, skip_self=False)
+    if not found:
+        raise Unsupported("Paste your code as a class named Solution with one method, as LeetCode shows it.")
+    return found
+
+
+def type_hints(node):
+    """({parameter: type}, return type) as text, from hints or from LeetCode's older `:type x: T` comments.
+
+    Without either, a parameter used as `x.next` is a linked list and one used as `x.left` is a tree.
+    """
+    hints = {a.arg: ast.unparse(a.annotation) for a in node.args.posonlyargs + node.args.args if a.annotation}
+    doc = ast.get_docstring(node) or ""
+    for name, kind in re.findall(r":type\s+(\w+)\s*:\s*(.+)", doc):
+        hints.setdefault(name, kind)
+    returns = ast.unparse(node.returns) if node.returns else "".join(re.findall(r":rtype\s*:\s*(.+)", doc)[:1])
+    params = {a.arg for a in node.args.posonlyargs + node.args.args} - {"self"}
+    for n in ast.walk(node):
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+            kind = {"next": "ListNode", "left": "TreeNode", "right": "TreeNode"}.get(n.attr)
+            if kind and n.value.id in params:
+                hints.setdefault(n.value.id, kind)
+    return hints, returns
 
 
 def find_method(code):
@@ -104,10 +132,17 @@ def _split(text):
     return [p.strip() for p in parts if p.strip()]
 
 
+def tidy(text):
+    """What comes along when a test is copied from a web page: curly quotes, `Input:`, and the `Output:` line."""
+    text = text.translate(str.maketrans("\u201c\u201d\u2018\u2019\u00a0", "\"\"'' "))
+    text = re.split(r"^\s*(?:output|expected|explanation)\s*:", text, maxsplit=1, flags=re.I | re.M)[0]
+    return re.sub(r"^\s*input\s*:\s*", "", text, flags=re.I)
+
+
 def parse_args(input_text, params, required=None):
     """{parameter: value}, from `a = 1, b = [2]` or from bare values in order."""
     required = params if required is None else required
-    parts = _split(re.sub(r"^\s*input\s*:\s*", "", input_text, flags=re.I))
+    parts = _split(tidy(input_text))
     named = [re.match(r"([A-Za-z_]\w*)\s*=(?!=)\s*(.*)", p, re.S) for p in parts]
     if parts and all(named):
         given = {m[1]: parse_value(m[2]) for m in named}
@@ -454,7 +489,7 @@ def choose(methods, input_text):
     if len(methods) == 1:
         return methods[0]
     # Several public methods: the named input can still say which one is meant.
-    names = {m[1] for p in _split(input_text) if (m := re.match(r"([A-Za-z_]\w*)\s*=(?!=)", p))}
+    names = {m[1] for p in _split(tidy(input_text)) if (m := re.match(r"([A-Za-z_]\w*)\s*=(?!=)", p))}
     matching = [m for m in methods if names and names == set(m[1])]
     if len(matching) == 1:
         return matching[0]
@@ -480,8 +515,7 @@ def execute(run, code, input_text):
     for m in ("typing", "collections", "heapq", "bisect", "functools", "itertools", "math"):
         space.update({n: getattr(modules[m], n) for n in getattr(modules[m], "__all__", dir(modules[m]))
                       if not n.startswith("_") and n != "pow"})
-    hints = {a.arg: ast.unparse(a.annotation) for a in node.args.posonlyargs + node.args.args if a.annotation}
-    returns = ast.unparse(node.returns) if node.returns else ""
+    hints, returns = type_hints(node)
 
     sys.stdout = sys.stderr = run.stdout
     sys.setrecursionlimit(1500)
@@ -502,7 +536,7 @@ def execute(run, code, input_text):
         exec(program, space)
         values = {p: _convert(v, hints.get(p, ""), lambda x: build_list(x, space["ListNode"]),
                               lambda x: build_tree(x, space["TreeNode"])) for p, v in args.items()}
-        method = getattr(space["Solution"](), name)
+        method = getattr(space["Solution"](), name) if "Solution" in space else space[name]
         sys.settrace(run.trace)
         try:
             result = method(**values)
