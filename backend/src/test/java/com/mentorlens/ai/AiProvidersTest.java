@@ -135,4 +135,59 @@ class AiProvidersTest {
             assertThatThrownBy(() -> ask(p, "m1")).as(p.name()).isInstanceOf(RestClientResponseException.class);
         }
     }
+
+    @Test
+    void picksTheNewestGeneralGptAndPrefersMini() {
+        replies("https://api.openai.com/v1/models", models("gpt-4o", "gpt-5", "gpt-5.2", "gpt-5.2-mini", "gpt-5.2-codex",
+                "gpt-5.2-2026-01-01", "gpt-6-audio", "gpt-10.1", "whisper-1"));
+        assertThat(providers.pickModel(AiProvider.OPENAI, "k")).isEqualTo("gpt-10.1");
+        server.reset();
+        replies("https://api.openai.com/v1/models", models("gpt-5.2", "gpt-5.2-mini", "gpt-5-mini"));
+        assertThat(providers.pickModel(AiProvider.OPENAI, "k")).isEqualTo("gpt-5.2-mini");
+        server.reset();
+        replies("https://api.openai.com/v1/models", models("whisper-1"));
+        assertThat(providers.pickModel(AiProvider.OPENAI, "k")).isNull();
+    }
+
+    @Test
+    void picksTheNewestActiveOpus() {
+        server.expect(requestTo("https://api.anthropic.com/v1/models?limit=100")).andExpect(header("x-api-key", "k"))
+                .andRespond(withSuccess("{\"data\":[{\"id\":\"s\",\"line\":\"sonnet\",\"lifecycle\":\"active\"},"
+                        + "{\"id\":\"o9\",\"line\":\"opus\",\"lifecycle\":\"deprecated\"},"
+                        + "{\"id\":\"o8\",\"line\":\"opus\",\"lifecycle\":\"active\"}]}", MediaType.APPLICATION_JSON));
+        assertThat(providers.pickModel(AiProvider.ANTHROPIC, "k")).isEqualTo("o8");
+    }
+
+    @Test
+    void geminiAndOpenRouterCheckTheKeyAndUseTheirOwnAutomaticName() {
+        replies("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", "{\"models\":[]}");
+        assertThat(providers.pickModel(AiProvider.GEMINI, "k")).isEqualTo("gemini-flash-latest");
+        server.reset();
+        replies("https://openrouter.ai/api/v1/key", "{\"data\":{}}");
+        assertThat(providers.pickModel(AiProvider.OPENROUTER, "k")).isEqualTo("openrouter/auto");
+        server.reset();
+        server.expect(requestTo("https://openrouter.ai/api/v1/key")).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+        assertThatThrownBy(() -> providers.pickModel(AiProvider.OPENROUTER, "k"))
+                .isInstanceOf(RestClientResponseException.class);
+    }
+
+    @Test
+    void aMissingOrRetiredModelIsPickedAgain() {
+        for (String old : new String[] {null, "gone"}) {
+            if (old != null) {
+                server.expect(requestTo("https://api.openai.com/v1/chat/completions")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+            }
+            replies("https://api.openai.com/v1/models", models("gpt-5"));
+            server.expect(requestTo("https://api.openai.com/v1/chat/completions"))
+                    .andExpect(content().json("{\"model\":\"gpt-5\"}")).andRespond(withSuccess(CHAT, MediaType.APPLICATION_JSON));
+            assertThat(ask(AiProvider.OPENAI, old)).isEqualTo("hi");
+            server.verify();
+            server.reset();
+        }
+    }
+
+    private static String models(String... ids) {
+        return "{\"data\":[" + java.util.Arrays.stream(ids).map(i -> "{\"id\":\"" + i + "\"}")
+                .collect(java.util.stream.Collectors.joining(",")) + "]}";
+    }
 }

@@ -148,7 +148,7 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **Tests:** backend 143, frontend 53.
 
 ## Settings: your own AI key (23 Dec, branch `anuj-ai-settings`)
-- **Page:** `settings.html` lets a student save their own key for Google Gemini, OpenAI, Anthropic Claude or OpenRouter, with a model, and Test or Remove it.
+- **Page:** `settings.html` lets a student save their own key for Google Gemini, OpenAI, Anthropic Claude or OpenRouter, and Test or Remove it. There is no model setting: the server picks the model from the provider's own list when the key is saved (Anuj asked for this on 23 Dec).
 - **Storage:** the key is encrypted with AES-256-GCM (`AI_KEY_SECRET`, or derived from `JWT_SECRET`). It is never returned or logged; only the last 4 characters are shown.
 - **Endpoints:** `GET /api/me`, `PUT` and `DELETE /api/me/ai-key`, and `POST /api/me/ai-key/test` (5 a minute).
 - **Pipeline:** uses the student's own key when one is saved, which skips the global cap of 300. The per-student limit of 20 still applies. Otherwise it uses the server's Gemini key.

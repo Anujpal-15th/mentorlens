@@ -3,20 +3,12 @@ import { api, el, renderTopBar, requireAuth, alertBox, icon, spinner, bindReveal
 import { PROVIDERS, provider, validate, savedKey } from './settings-model.js';
 
 const $ = (id) => document.getElementById(id);
-const FIELDS = { model: 'model', apiKey: 'api-key' };
+const FIELDS = { apiKey: 'api-key' };
 let saved = null; // {provider, model, hint} or null
 let busy = false;
 let hideKey;
 
 const radios = () => $('ai-form').elements.provider;
-
-function followProvider() {
-  const p = provider(radios().value);
-  $('model').placeholder = p.placeholder;
-  $('model').required = p.modelRequired;
-  $('model-help').textContent = p.help;
-  clearError('model');
-}
 
 function setError(id, text) {
   $(id).setAttribute('aria-invalid', 'true');
@@ -34,7 +26,7 @@ function showSaved(ai) {
   const pill = (kind, text) => el('span', { class: `pill pill-${kind}` }, el('span', { class: 'dot' }), text);
   const item = (term, value, cls) => value && el('div', {}, el('dt', {}, term), el('dd', { class: cls }, value));
   $('saved-key').replaceChildren(el('div', { class: 'saved-facts fade-in' }, ...(k ? [
-    el('dl', {}, item('Provider', k.provider), item('Model', k.model, 'mono'), item('Key ends in', k.last4, 'mono')),
+    el('dl', {}, item('Provider', k.provider), item('Model (automatic)', k.model, 'mono'), item('Key ends in', k.last4, 'mono')),
     k.readable ? pill('good', 'Readable') : pill('warn', 'Save the key again'),
   ] : [el('p', {}, 'No key saved. The server’s Google Gemini key is used.')])));
   $('test-btn').hidden = $('remove-btn').hidden = !saved;
@@ -69,20 +61,19 @@ async function run(note, label, work) {
 function onSave(e) {
   e.preventDefault();
   if (busy) return;
-  const form = { provider: radios().value, model: $('model').value.trim(), apiKey: $('api-key').value.trim() };
-  const errors = validate(form, saved);
+  const form = { provider: radios().value, apiKey: $('api-key').value.trim() };
+  const errors = validate(form);
   Object.values(FIELDS).forEach(clearError);
   say('save-note');
   const invalid = Object.keys(errors);
   for (const k of invalid) setError(FIELDS[k], errors[k]);
   if (invalid.length) return $(FIELDS[invalid[0]]).focus();
-  run('save-note', 'Saving…', async () => {
-    const ai = await api.saveAiKey(form.provider, form.model, form.apiKey);
+  run('save-note', 'Checking the key…', async () => {
+    const ai = await api.saveAiKey(form.provider, form.apiKey);
     $('api-key').value = '';
     hideKey();
     showSaved(ai);
-    $('model').value = ai.model || '';
-    return ['good', 'Saved.'];
+    return ['good', ai.model ? 'Saved. The key works.' : 'Saved. The provider could not be reached, so the key is not checked yet.'];
   });
 }
 
@@ -111,11 +102,7 @@ async function load() {
   try {
     const me = await api.me();
     $('account-email').textContent = me.email || api.email() || '';
-    if (me.ai && provider(me.ai.provider)) {
-      radios().value = me.ai.provider;
-      $('model').value = me.ai.model || '';
-    }
-    followProvider();
+    if (me.ai && provider(me.ai.provider)) radios().value = me.ai.provider;
     showSaved(me.ai);
     status.replaceChildren();
     $('ai-body').hidden = false;
@@ -134,12 +121,7 @@ function init() {
     el('span', {},
       el('strong', { id: `p-${p.id}` }, p.name),
       el('span', { id: `p-${p.id}-about` }, p.about)))));
-  $('providers').addEventListener('change', () => {
-    // A model name belongs to one provider, so keep it only when going back to the saved one.
-    $('model').value = saved?.provider === radios().value ? saved.model || '' : '';
-    followProvider();
-    say('save-note');
-  });
+  $('providers').addEventListener('change', () => say('save-note'));
   for (const id of Object.values(FIELDS)) $(id).addEventListener('input', () => {
     clearError(id);
     if (!busy) say('save-note');

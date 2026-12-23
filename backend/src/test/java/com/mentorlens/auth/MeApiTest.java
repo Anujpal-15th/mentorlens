@@ -48,6 +48,7 @@ class MeApiTest {
 
     @BeforeEach
     void register() throws Exception {
+        when(providers.pickModel(any(), any())).thenReturn("m1");
         email = "me-" + UUID.randomUUID() + "@x.com";
         String body = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"consent\":true}"))
@@ -68,10 +69,8 @@ class MeApiTest {
         return put("/api/me/ai-key").contentType(MediaType.APPLICATION_JSON).content(json);
     }
 
-    private static String keyJson(String provider, String model, String apiKey) {
-        var o = M.createObjectNode().put("provider", provider).put("apiKey", apiKey);
-        if (model != null) o.put("model", model);
-        return o.toString();
+    private static String keyJson(String provider, String apiKey) {
+        return M.createObjectNode().put("provider", provider).put("apiKey", apiKey).toString();
     }
 
     private User stored() {
@@ -81,7 +80,7 @@ class MeApiTest {
     @Test
     void everyEndpointNeedsAToken() throws Exception {
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
-        mvc.perform(saving(keyJson("GEMINI", null, KEY))).andExpect(status().isUnauthorized());
+        mvc.perform(saving(keyJson("GEMINI", KEY))).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/me/ai-key")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/me/ai-key/test")).andExpect(status().isUnauthorized());
     }
@@ -100,64 +99,53 @@ class MeApiTest {
         assertThat(before.get("email").asString()).isEqualTo(email);
         assertThat(before.get("ai").isNull()).isTrue();
 
-        String ai = "{\"provider\":\"ANTHROPIC\",\"model\":\"claude-opus-5-6\",\"hint\":\"a1b2\",\"readable\":true}";
-        assertThat(call(saving(keyJson("ANTHROPIC", null, KEY)), 200)).isEqualTo(M.readTree(ai));
+        String ai = "{\"provider\":\"ANTHROPIC\",\"model\":\"m1\",\"hint\":\"a1b2\",\"readable\":true}";
+        assertThat(call(saving(keyJson("ANTHROPIC", KEY)), 200)).isEqualTo(M.readTree(ai));
         assertThat(call(get("/api/me"), 200).get("ai")).isEqualTo(M.readTree(ai));
         assertThat(stored().aiKeyCipher).doesNotContain("sk-secret");
         assertThat(crypto.decrypt(stored().aiKeyCipher, stored().id)).isEqualTo(KEY);
     }
 
     @Test
-    void modelDefaultsForGeminiAndIsKeptWhenGiven() throws Exception {
-        assertThat(call(saving(keyJson("GEMINI", "", KEY)), 200).get("model").asString()).isEqualTo("gemini-flash-latest");
-        assertThat(call(saving(keyJson("OPENROUTER", "vendor/model:free", KEY)), 200).get("model").asString())
-                .isEqualTo("vendor/model:free");
+    void aRefusedKeyIsNotSavedAndTheProvidersWordsAreNotRepeated() throws Exception {
+        for (HttpStatus s : new HttpStatus[] {HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN}) {
+            when(providers.pickModel(any(), any())).thenThrow(HttpClientErrorException.create(s,
+                    "Incorrect key " + KEY, null, ("bad " + KEY).getBytes(), null));
+            assertThat(call(saving(keyJson("OPENAI", KEY)), 400).get("error").asString()).startsWith("The provider ");
+            org.mockito.Mockito.reset(providers);
+        }
+        assertThat(call(saving(keyJson("OPENAI", KEY)), 400).get("error").asString()).contains("no suitable text model");
+        assertThat(stored().aiKeyCipher).isNull();
+    }
+
+    @Test
+    void anUnreachableProviderDoesNotStopSaving() throws Exception {
+        when(providers.pickModel(any(), any())).thenThrow(new IllegalStateException("down"));
+        assertThat(call(saving(keyJson("GEMINI", KEY)), 200).get("model").isNull()).isTrue();
+        assertThat(stored().aiKeyCipher).isNotNull();
+    }
+
+    @Test
+    void sixthSaveInAMinuteIs429() throws Exception {
+        for (int i = 0; i < 5; i++) call(saving(keyJson("GEMINI", KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 429);
     }
 
     @Test
     void invalidInputIs400AndNothingIsSaved() throws Exception {
         for (String bad : new String[] {
-                keyJson("MISTRAL", "m", KEY), keyJson("gemini", null, KEY), "{\"apiKey\":\"" + KEY + "\"}",
-                "{\"provider\":\"GEMINI\"}", keyJson("GEMINI", null, "short"),
-                keyJson("GEMINI", null, "sk-secret with space"), keyJson("GEMINI", null, KEY + "\n"),
-                keyJson("GEMINI", null, "sk-secret" + "x".repeat(300)), keyJson("GEMINI", "bad model", KEY),
-                keyJson("GEMINI", "m".repeat(101), KEY), keyJson("OPENAI", null, KEY),
-                keyJson("OPENROUTER", "", KEY), "not json " + KEY}) {
+                keyJson("MISTRAL", KEY), keyJson("gemini", KEY), "{\"apiKey\":\"" + KEY + "\"}",
+                "{\"provider\":\"GEMINI\"}", keyJson("GEMINI", "short"),
+                keyJson("GEMINI", "sk-secret with space"), keyJson("GEMINI", KEY + "\n"),
+                keyJson("GEMINI", "sk-secret" + "x".repeat(300)), "not json " + KEY}) {
             assertThat(call(saving(bad), 400).get("error").asString()).isNotBlank();
         }
         assertThat(stored().aiKeyCipher).isNull();
     }
 
-    private static final String NO_REUSE = "apiKey is required: there is no readable saved key for this provider";
-
-    @Test
-    void modelCanBeChangedWithoutSendingTheKeyAgain() throws Exception {
-        call(saving(keyJson("OPENAI", "m1", KEY)), 200);
-        String cipher = stored().aiKeyCipher;
-
-        assertThat(call(saving("{\"provider\":\"OPENAI\",\"model\":\"m2\"}"), 200)).isEqualTo(
-                M.readTree("{\"provider\":\"OPENAI\",\"model\":\"m2\",\"hint\":\"a1b2\",\"readable\":true}"));
-        assertThat(stored().aiKeyCipher).isEqualTo(cipher);
-    }
-
-    @Test
-    void savedKeyIsNotReusedForAnotherProviderOrWhenUnreadable() throws Exception {
-        String geminiOnly = "{\"provider\":\"GEMINI\"}";
-        assertThat(call(saving(geminiOnly), 400).get("error").asString()).isEqualTo(NO_REUSE);
-
-        call(saving(keyJson("OPENAI", "m1", KEY)), 200);
-        assertThat(call(saving(geminiOnly), 400).get("error").asString()).isEqualTo(NO_REUSE);
-        assertThat(stored().aiProvider).isEqualTo(AiProvider.OPENAI);
-
-        breakStoredKey();
-        assertThat(call(saving("{\"provider\":\"OPENAI\",\"model\":\"m2\"}"), 400).get("error").asString())
-                .isEqualTo(NO_REUSE);
-        assertThat(stored().aiModel).isEqualTo("m");
-    }
-
     @Test
     void deleteRemovesEverything() throws Exception {
-        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 200);
         assertThat(call(delete("/api/me/ai-key"), 204)).isNull();
         assertThat(call(get("/api/me"), 200).get("ai").isNull()).isTrue();
         User u = stored();
@@ -166,7 +154,7 @@ class MeApiTest {
 
     @Test
     void testUsesTheSavedKey() throws Exception {
-        call(saving(keyJson("OPENAI", "m1", KEY)), 200);
+        call(saving(keyJson("OPENAI", KEY)), 200);
         when(providers.complete(any(), any())).thenReturn("{\"ok\": true}");
 
         assertThat(call(post("/api/me/ai-key/test"), 200)).isEqualTo(M.readTree("{\"ok\":true}"));
@@ -179,7 +167,7 @@ class MeApiTest {
 
     @Test
     void testReportsTheStatusButNotTheProvidersBody() throws Exception {
-        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 200);
         when(providers.complete(any(), any())).thenThrow(HttpClientErrorException.create(HttpStatus.UNAUTHORIZED,
                 "Incorrect key " + KEY, null, ("bad " + KEY).getBytes(), null));
 
@@ -198,7 +186,7 @@ class MeApiTest {
 
     @Test
     void unreadableKeyIsReportedByMe() throws Exception {
-        call(saving(keyJson("OPENAI", "m", KEY)), 200);
+        call(saving(keyJson("OPENAI", KEY)), 200);
         assertThat(call(get("/api/me"), 200).get("ai").get("readable").asBoolean()).isTrue();
         breakStoredKey();
         assertThat(call(get("/api/me"), 200).get("ai").get("readable").asBoolean()).isFalse();
@@ -216,7 +204,7 @@ class MeApiTest {
 
     @Test
     void testReportsAProviderExceptionWithoutItsMessage() throws Exception {
-        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 200);
         when(providers.complete(any(), any())).thenThrow(new IllegalStateException("boom " + KEY));
 
         assertThat(call(post("/api/me/ai-key/test"), 200)).isEqualTo(
@@ -225,7 +213,7 @@ class MeApiTest {
 
     @Test
     void testReportsABlankReply() throws Exception {
-        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 200);
         when(providers.complete(any(), any())).thenReturn("  ");
 
         assertThat(call(post("/api/me/ai-key/test"), 200))
@@ -240,7 +228,7 @@ class MeApiTest {
 
     @Test
     void sixthTestInAMinuteIs429() throws Exception {
-        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        call(saving(keyJson("GEMINI", KEY)), 200);
         when(providers.complete(any(), any())).thenReturn("ok");
         for (int i = 0; i < 5; i++) call(post("/api/me/ai-key/test"), 200);
         assertThat(call(post("/api/me/ai-key/test"), 429).get("error").asString()).isNotBlank();
