@@ -1,7 +1,10 @@
 // Shared DOM helpers and the top bar. All text goes through textContent, never innerHTML.
-import { createApi } from './api.js';
+import { createApi, browserStorage, readKey, writeKey } from './api.js';
 
 export const api = createApi();
+
+// Where the workspace keeps its draft; the result page writes there before "Edit and resubmit".
+export const draftKey = () => `mentorlens.draft.${api.email() || ''}`;
 
 // el('div', { class: 'x', onclick: fn }, 'text', childNode, [more])
 export function el(tag, attrs = {}, ...children) {
@@ -31,6 +34,35 @@ export function svg(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   for (const c of children.flat()) if (c) node.append(c);
   return node;
+}
+
+export const spinner = (style) => el('span', { class: 'spinner', 'aria-hidden': 'true', style });
+
+// Makes a Show/Hide button reveal a secret field. Returns a function that hides it again.
+export function bindReveal(input, button, what) {
+  const set = (shown) => {
+    input.type = shown ? 'text' : 'password';
+    button.textContent = shown ? 'Hide' : 'Show';
+    button.setAttribute('aria-label', `${shown ? 'Hide' : 'Show'} ${what}`);
+  };
+  button.addEventListener('click', () => set(input.type === 'password'));
+  return () => set(false);
+}
+
+const PY = /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(\d+(?:\.\d+)?)\b|\b(def|class|return|if|elif|else|while|for|in|not|and|or|is|None|True|False|import|from|as|pass|break|continue|lambda|try|except|finally|raise|with|yield|global|nonlocal|del|assert|self)\b|\b([A-Za-z_]\w*)(?=\()/g;
+
+// One line of Python as coloured spans.
+export function highlight(line) {
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  for (const m of line.matchAll(PY)) {
+    if (m.index > last) frag.append(line.slice(last, m.index));
+    const cls = m[1] ? 'tok-com' : m[2] ? 'tok-str' : m[3] ? 'tok-num' : m[4] ? 'tok-kw' : 'tok-fn';
+    frag.append(el('span', { class: cls }, m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < line.length) frag.append(line.slice(last));
+  return frag;
 }
 
 // Static icon shapes (24x24, stroke based).
@@ -134,10 +166,10 @@ export function safeNext(value) {
 }
 
 export function storeJson(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not persisted */ }
+  writeKey(browserStorage(), key, JSON.stringify(value));
 }
 export function loadJson(key) {
-  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+  try { return JSON.parse(readKey(browserStorage(), key) || 'null'); } catch { return null; }
 }
 
 // Code kept for the replay panes. Only the newest 50 submissions stay; mentorlens.subs holds their order.
@@ -145,7 +177,7 @@ export function storeSubmission(id, meta) {
   const index = loadJson('mentorlens.subs');
   const ids = [String(id), ...(Array.isArray(index) ? index : []).filter((x) => x !== String(id))];
   for (const old of ids.splice(50)) {
-    try { localStorage.removeItem(`mentorlens.sub.${old}`); } catch { /* not persisted */ }
+    writeKey(browserStorage(), `mentorlens.sub.${old}`, null);
   }
   storeJson('mentorlens.subs', ids);
   storeJson(`mentorlens.sub.${id}`, meta);

@@ -1,8 +1,7 @@
-import { BASE_KEY, DEFAULT_BASE, readKey, writeKey, createApi } from './api.js';
-import { renderTopBar, brandMark, alertBox, safeNext, toast } from './ui.js';
+import { BASE_KEY, DEFAULT_BASE, browserStorage, readKey, writeKey, createApi } from './api.js';
+import { renderTopBar, brandMark, alertBox, safeNext, toast, spinner, bindReveal } from './ui.js';
 
-let storage = null;
-try { storage = localStorage; } catch { storage = null; }
+const storage = browserStorage();
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -57,7 +56,7 @@ async function onSubmit(e) {
   const button = $('auth-submit');
   const label = button.textContent;
   button.disabled = true;
-  button.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner' }), mode === 'register' ? 'Creating account' : 'Logging in');
+  button.replaceChildren(spinner(), mode === 'register' ? 'Creating account' : 'Logging in');
   try {
     const api = createApi();
     if (mode === 'register') await api.register(email, password, true);
@@ -76,12 +75,7 @@ $('tab-login').addEventListener('click', () => setMode('login'));
 $('tab-register').addEventListener('click', () => setMode('register'));
 $('auth-form').addEventListener('submit', onSubmit);
 for (const id of ['email', 'password', 'consent']) $(id).addEventListener('input', () => clearError(id));
-$('pw-toggle').addEventListener('click', () => {
-  const reveal = $('password').type === 'password';
-  $('password').type = reveal ? 'text' : 'password';
-  $('pw-toggle').textContent = reveal ? 'Hide' : 'Show';
-  $('pw-toggle').setAttribute('aria-label', reveal ? 'Hide password' : 'Show password');
-});
+bindReveal($('password'), $('pw-toggle'), 'password');
 if (params.get('expired')) show('warn', 'Your session ended. Please log in again.');
 else if (params.get('next')) {
   $('next-info').append(alertBox('info', 'Log in to submit and track your code. The sample result needs no account.'));

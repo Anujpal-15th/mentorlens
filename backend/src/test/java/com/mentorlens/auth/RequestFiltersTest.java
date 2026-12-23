@@ -31,6 +31,12 @@ class RequestFiltersTest {
     }
 
     @Test
+    void shortJwtSecretStopsStartup() {
+        assertThatThrownBy(() -> new SecurityConfig("x".repeat(31), "http://a.example"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("JWT_SECRET");
+    }
+
+    @Test
     void chunkedBodyOverLimitIs413() throws Exception {
         var res = new MockHttpServletResponse();
         var chain = new MockFilterChain();

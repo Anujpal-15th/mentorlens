@@ -3,8 +3,19 @@
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const DURATION = 420;
 
-export const motionOK = () => typeof matchMedia === 'function'
-  && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)');
+export const motionOK = () => typeof matchMedia === 'function' && !reducedMotion().matches;
+
+// Counts a number up from zero.
+export function countUp(node, to, prefix = '') {
+  const start = performance.now();
+  const frame = (now) => {
+    const t = Math.min(Math.max(now - start, 0) / 900, 1);
+    node.textContent = prefix + Math.round(to * (1 - (1 - t) ** 3));
+    if (t < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 
 // Fades each matching element up the first time it scrolls into view.
 export function reveal(selector) {

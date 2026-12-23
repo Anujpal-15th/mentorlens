@@ -10,6 +10,9 @@ export function formatValue(v) {
   return JSON.stringify(v) ?? String(v);
 }
 
+// Colour band for a 0-100 quality score.
+export const scoreTone = (score) => (score >= 80 ? 'good' : score >= 50 ? 'warn' : 'bad');
+
 export function sameValue(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }

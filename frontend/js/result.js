@@ -1,12 +1,15 @@
 // Result page: waiting state, verdict, side-by-side replay, AI mentor panel.
-import { api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, storeSubmission, loadJson, toast } from './ui.js';
+import {
+  api, el, svg, icon, alertBox, renderTopBar, requireAuth, storeJson, storeSubmission, loadJson, toast,
+  spinner, draftKey, highlight,
+} from './ui.js';
 import {
   readLocation, pollSubmission, progressView, resultView, lineDiff,
   requestNextHint, topLevel, missingLevels, hintsForStorage, draftFromMeta,
 } from './result-model.js';
 import { createReplay, differingVariables, changedVariables, differenceCallout } from './replay.js';
 import { drawInto, kindOf } from './drawings.js';
-import { formatValue } from './format.js';
+import { formatValue, scoreTone } from './format.js';
 import {
   buildSampleSubmission, sampleHint, SAMPLE_BANNER, SAMPLE_CODE,
   SAMPLE_QUESTION, SAMPLE_INPUT, SAMPLE_EXPECTED,
@@ -49,7 +52,7 @@ function renderStatus(sub) {
     return;
   }
   $('status').replaceChildren(el('div', { class: 'card progress-card', 'data-key': key },
-    el('span', { class: 'spinner', style: { color: 'var(--accent)', width: '28px', height: '28px' } }),
+    spinner({ color: 'var(--accent)', width: '28px', height: '28px' }),
     el('h1', { style: { marginTop: '14px' } }, v.state === 'queued' ? 'Waiting in the queue' : 'Analysing your solution'),
     track,
     el('p', { class: 'progress-detail' }, v.detail),
@@ -59,14 +62,14 @@ function renderStatus(sub) {
 // The workspace restores its draft on load, so write this submission there first.
 function saveDraft() {
   const draft = draftFromMeta(S.meta);
-  if (draft) storeJson(`mentorlens.draft.${api.email() || ''}`, draft);
+  if (draft) storeJson(draftKey(), draft);
 }
 
 // Sends the same code, question and test again as a new submission.
 async function resubmit(e) {
   const btn = e.currentTarget;
   btn.disabled = true;
-  btn.replaceChildren(el('span', { class: 'spinner' }), 'Sending…');
+  btn.replaceChildren(spinner(), 'Sending…');
   const { code, question, inputText, expectedText } = S.meta;
   try {
     const reply = await api.submit({ language: 'python', question, code, failingTest: { inputText, expectedText } });
@@ -95,7 +98,7 @@ function renderEmpty() {
     el('p', {}, 'Submit a solution to see its replay here, or open the sample result to see how it works.'),
     el('div', { class: 'row' },
       el('a', { class: 'btn btn-primary', href: 'workspace.html' }, 'New submission'),
-      el('a', { class: 'btn', href: 'result.html?sample=1' }, 'Try the sample result'))));
+      el('a', { class: 'btn', href: 'result.html?sample=1' }, 'See the sample result'))));
 }
 
 /* ---------------- Verdict ---------------- */
@@ -130,21 +133,6 @@ function renderVerdict() {
 }
 
 /* ---------------- Code panes ---------------- */
-
-const PY = /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(\d+(?:\.\d+)?)\b|\b(def|class|return|if|elif|else|while|for|in|not|and|or|is|None|True|False|import|from|as|pass|break|continue|lambda|try|except|finally|raise|with|yield|global|nonlocal|del|assert|self)\b|\b([A-Za-z_]\w*)(?=\()/g;
-
-function highlight(line) {
-  const frag = document.createDocumentFragment();
-  let last = 0;
-  for (const m of line.matchAll(PY)) {
-    if (m.index > last) frag.append(line.slice(last, m.index));
-    const cls = m[1] ? 'tok-com' : m[2] ? 'tok-str' : m[3] ? 'tok-num' : m[4] ? 'tok-kw' : 'tok-fn';
-    frag.append(el('span', { class: cls }, m[0]));
-    last = m.index + m[0].length;
-  }
-  if (last < line.length) frag.append(line.slice(last));
-  return frag;
-}
 
 // Code list with line numbers. Unknown source shows line numbers with redacted bars.
 function codeList(code, lineCount, marks = {}) {
@@ -376,6 +364,10 @@ function renderReplay() {
 
 function renderExplanation(body) {
   const ex = S.view.explanation;
+  if (S.view.ownKeyMessage) {
+    body.append(el('div', { style: { marginBottom: '12px' } },
+      alertBox('warn', [S.view.ownKeyMessage, ' ', el('a', { href: 'settings.html' }, 'Open Settings')])));
+  }
   if (!ex) {
     body.append(alertBox('info', S.view.noExplanationMessage));
     return;
@@ -467,7 +459,7 @@ function paintHints() {
   const [errorHost, button, tip] = foot.children;
   button.className = `btn ${top < 4 || again ? 'btn-primary' : ''} btn-block`;
   button.setAttribute('aria-disabled', String(S.hintBusy || (top >= 4 && !again)));
-  button.replaceChildren(...(S.hintBusy ? [el('span', { class: 'spinner' }), 'Loading hint']
+  button.replaceChildren(...(S.hintBusy ? [spinner(), 'Loading hint']
     : [again ? 'Show the correct version again' : top >= 4 ? 'All hints shown' : `Show hint ${next} · ${HINT_NAMES[next - 1]}`]));
   ladderHost.replaceChildren(ladder);
   errorHost.replaceChildren(...(S.hintError ? [el('div', { style: { marginBottom: '10px' } }, alertBox('error', S.hintError))] : []));
@@ -513,7 +505,7 @@ function renderMentor() {
 function scoreRing(score) {
   const r = 38;
   const len = 2 * Math.PI * r;
-  const color = score >= 80 ? 'var(--good)' : score >= 50 ? '#d97706' : 'var(--bad)';
+  const color = { good: 'var(--good)', warn: '#d97706', bad: 'var(--bad)' }[scoreTone(score)];
   const value = svg('circle', { class: 'value', cx: 46, cy: 46, r, stroke: color, 'stroke-dasharray': len, 'stroke-dashoffset': len });
   const ring = svg('svg', { class: 'ring', viewBox: '0 0 92 92', role: 'img', 'aria-label': `Code quality score ${score} out of 100` },
     svg('circle', { class: 'track', cx: 46, cy: 46, r }), value,

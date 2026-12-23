@@ -37,7 +37,11 @@ public class LlmAiClient implements AiClient {
     @Override
     public Optional<AiFeedback> review(String question, String code, String inputText, String expectedText,
                                        RunResult run) {
-        return review(question, code, inputText, expectedText, run, server);
+        try {
+            return review(question, code, inputText, expectedText, run, server);
+        } catch (AiCallException e) {
+            return Optional.empty(); // the server's key is not the student's problem
+        }
     }
 
     @Override
@@ -47,7 +51,7 @@ public class LlmAiClient implements AiClient {
             log.warn("AI_API_KEY is not set; AI feedback disabled");
             return Optional.empty();
         }
-        // one retry, only on an invalid reply; an API failure returns empty at once
+        // one retry, only on an invalid reply; an API failure throws at once
         try {
             String prompt = buildPrompt(question, code, inputText, expectedText, run);
             int lines = (int) code.lines().count();
@@ -60,10 +64,23 @@ public class LlmAiClient implements AiClient {
             String why = e instanceof RestClientResponseException r
                     ? "HTTP " + r.getStatusCode().value() : e.getClass().getSimpleName();
             log.warn("AI call failed ({}), {}", why, key);
-            return Optional.empty();
+            throw new AiCallException(problem(e));
         }
         log.warn("AI reply invalid after retry, {}", key);
         return Optional.empty();
+    }
+
+    static String problem(RuntimeException e) {
+        int status = e instanceof RestClientResponseException r ? r.getStatusCode().value() : 0;
+        // Gemini answers a wrong key with 400, not 401; the body is only searched, never kept
+        if (status == 400 && ((RestClientResponseException) e).getResponseBodyAsString().contains("API_KEY_INVALID")) {
+            return "REJECTED";
+        }
+        return switch (status) {
+            case 401, 403 -> "REJECTED";
+            case 402, 429 -> "NO_CREDIT";
+            default -> "UNAVAILABLE";
+        };
     }
 
     /** Instructions first, then untrusted material only inside delimited data sections. */

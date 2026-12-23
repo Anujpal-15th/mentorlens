@@ -70,6 +70,14 @@ export const NO_EXPLANATION = 'No checked explanation is available for this subm
 
 export const NO_DIFFERENCE = 'No step-by-step variable difference was found. Compare the two outputs and the line that builds the answer.';
 
+// Why the student's own AI key was not used (result.ownKeyProblem).
+const OWN_KEY_PROBLEMS = {
+  UNREADABLE: 'Your saved API key can no longer be read. Save it again in Settings.',
+  REJECTED: 'Your AI provider rejected your API key. Check it in Settings.',
+  NO_CREDIT: 'Your AI provider says the key is out of credit or over its limit.',
+  UNAVAILABLE: 'Your AI provider could not be reached this time.',
+};
+
 // The workspace draft for a stored submission, so "Edit and resubmit" opens this code.
 export function draftFromMeta(meta) {
   if (typeof meta?.code !== 'string') return null;
@@ -119,6 +127,7 @@ export function resultView(r) {
     firstDifference: compare.mode === 'side-by-side' ? fd : null,
     explanation,
     noExplanationMessage: explanation ? null : NO_EXPLANATION,
+    ownKeyMessage: OWN_KEY_PROBLEMS[r.ownKeyProblem] || null,
     showScore: Number.isFinite(r.score),
     score: Number.isFinite(r.score) ? Math.max(0, Math.min(100, Math.round(r.score))) : null,
     complexity: r.complexity && (r.complexity.time || r.complexity.space) ? r.complexity : null,

@@ -36,6 +36,8 @@ test('savedLineNamesTheProviderModelAndHint', () => {
     'Saved · Anthropic Claude · claude-opus-5-6 · ends in …a1b2');
   assert.equal(savedLine({ provider: 'OPENROUTER', model: 'a/b', hint: 'zz99' }), 'Saved · OpenRouter · a/b · ends in …zz99');
   assert.equal(savedLine(null), null);
+  assert.equal(savedLine({ provider: 'GEMINI', readable: false }), 'This key can no longer be read. Save it again.');
+  assert.match(savedLine({ provider: 'GEMINI', readable: true }), /^Saved/);
 });
 
 test('aiKeyCallsUseTheContractRoutes', async () => {

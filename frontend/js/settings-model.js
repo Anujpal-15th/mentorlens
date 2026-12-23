@@ -45,6 +45,7 @@ export function validate({ provider: id, model = '', apiKey = '' }) {
 // "Saved · Anthropic Claude · claude-opus-5-6 · ends in …a1b2", or null when no key is saved.
 export function savedLine(ai) {
   if (!ai) return null;
+  if (ai.readable === false) return 'This key can no longer be read. Save it again.';
   return ['Saved', provider(ai.provider)?.name || ai.provider, ai.model, ai.hint && `ends in …${ai.hint}`]
     .filter(Boolean).join(' · ');
 }

@@ -1,6 +1,10 @@
 package com.mentorlens.submission;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -15,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The database is the queue: rows with status QUEUED, oldest first. This class only feeds
- * their ids to 4 workers through an unbounded in-memory list. A sweep, at startup and then every
+ * their ids to 4 workers through an unbounded in-memory list, one per student at a time. A sweep, at startup and then every
  * app.queue.sweep-ms, puts back unfinished rows that this list has lost.
  */
 @Component
@@ -39,16 +43,46 @@ public class SubmissionQueue {
         executor.initialize();
     }
 
+    // One submission per student at a time. A student with a key in this map has one on (or queued for) a
+    // worker; their later ones are parked in its deque, holding no thread. When that one ends, the next goes
+    // to the back of the executor's queue, behind the other students. Parked ids stay in inHand, so the sweep
+    // leaves them alone, and after a crash they are still QUEUED rows that the startup sweep picks up.
+    private final Map<UUID, Deque<UUID>> students = new HashMap<>(); // guarded by itself
+
     public void enqueue(UUID id) {
-        if (inHand.add(id)) {
-            executor.execute(() -> {
-                try {
-                    run(id);
-                } finally {
-                    inHand.remove(id);
-                }
-            });
+        UUID student;
+        try {
+            student = submissions.findOwner(id).getId(); // before inHand: a failure here must not strand the id
+        } catch (RuntimeException e) {
+            log.error("Could not queue submission {}; the sweep will try again", id, e);
+            return;
         }
+        if (!inHand.add(id)) return;
+        synchronized (students) {
+            Deque<UUID> parked = students.get(student);
+            if (parked != null) {
+                parked.add(id);
+                return;
+            }
+            students.put(student, new ArrayDeque<>());
+        }
+        start(student, id);
+    }
+
+    private void start(UUID student, UUID id) {
+        executor.execute(() -> {
+            try {
+                run(id);
+            } finally {
+                inHand.remove(id);
+                UUID next;
+                synchronized (students) {
+                    next = students.get(student).poll();
+                    if (next == null) students.remove(student);
+                }
+                if (next != null) start(student, next);
+            }
+        });
     }
 
     @EventListener(ApplicationReadyEvent.class)

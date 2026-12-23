@@ -7,7 +7,6 @@ import com.mentorlens.ai.KeyCrypto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -31,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 class MeController {
 
     static final int TESTS_PER_MINUTE = 5;
+    static final int ALL_TESTS_PER_MINUTE = 30; // across all students
 
     // the messages are fixed: a rejected value must never be echoed
     record KeyRequest(
@@ -51,9 +51,8 @@ class MeController {
     private final UserRepository users;
     private final KeyCrypto crypto;
     private final AiProviders providers;
-    // ponytail: in-memory fixed window, single instance only; cleared each window so it cannot grow
-    private final Map<UUID, Integer> tests = new HashMap<>();
-    private long windowStart;
+    private final FixedWindow<UUID> tests = new FixedWindow<>(TESTS_PER_MINUTE, System::currentTimeMillis);
+    private final FixedWindow<String> allTests = new FixedWindow<>(ALL_TESTS_PER_MINUTE, System::currentTimeMillis);
 
     MeController(UserRepository users, KeyCrypto crypto, AiProviders providers) {
         this.users = users;
@@ -78,7 +77,7 @@ class MeController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "model is required for this provider");
         }
         User u = user(jwt);
-        u.setAiKey(provider, model, crypto.encrypt(r.apiKey()), r.apiKey().substring(r.apiKey().length() - 4));
+        u.setAiKey(provider, model, crypto.encrypt(r.apiKey(), u.id), r.apiKey().substring(r.apiKey().length() - 4));
         return ai(users.save(u));
     }
 
@@ -93,19 +92,18 @@ class MeController {
     @PostMapping("/ai-key/test")
     Map<String, Object> test(@AuthenticationPrincipal Jwt jwt) {
         User u = user(jwt);
-        if (!allowTest(u.id)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many tests. Wait a minute and try again.");
-        }
+        if (!tests.allow(u.id)) throw tooManyTests();
         if (u.aiKeyCipher == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No API key is saved");
         }
         String key;
         try {
-            key = crypto.decrypt(u.aiKeyCipher);
+            key = crypto.decrypt(u.aiKeyCipher, u.id);
         } catch (RuntimeException e) {
             return failed("The saved key can no longer be read. Save it again.");
         }
+        // counted last, so only calls that reach a provider use up the shared limit
+        if (!allTests.allow("all")) throw tooManyTests();
         try {
             String reply = providers.complete(new AiKey(u.aiProvider, u.aiModel, key),
                     "Reply with this JSON only: {\"ok\": true}");
@@ -135,21 +133,26 @@ class MeController {
         return Map.of("ok", false, "message", message);
     }
 
-    private synchronized boolean allowTest(UUID id) {
-        long now = System.currentTimeMillis();
-        if (now - windowStart >= 60_000) {
-            tests.clear();
-            windowStart = now;
-        }
-        return tests.merge(id, 1, Integer::sum) <= TESTS_PER_MINUTE;
+    private static ResponseStatusException tooManyTests() {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many tests. Wait a minute and try again.");
     }
 
-    private static Map<String, Object> ai(User u) {
+    private Map<String, Object> ai(User u) {
         Map<String, Object> ai = new LinkedHashMap<>();
         ai.put("provider", u.aiProvider);
         ai.put("model", u.aiModel);
         ai.put("hint", u.aiKeyHint);
+        ai.put("readable", readable(u));
         return ai;
+    }
+
+    private boolean readable(User u) {
+        try {
+            crypto.decrypt(u.aiKeyCipher, u.id);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private User user(Jwt jwt) {

@@ -1,4 +1,4 @@
-import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, storeSubmission, toast } from './ui.js';
+import { api, renderTopBar, requireAuth, alertBox, storeJson, loadJson, storeSubmission, toast, spinner, draftKey } from './ui.js';
 import { SAMPLE_QUESTION, SAMPLE_CODE, SAMPLE_INPUT, SAMPLE_EXPECTED } from './sample.js';
 
 const MONACO = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min';
@@ -8,7 +8,6 @@ const CODE_MAX = 20000;
 const FIELDS = ['question', 'input-text', 'expected-text'];
 const EXAMPLE = { code: SAMPLE_CODE, question: SAMPLE_QUESTION, 'input-text': SAMPLE_INPUT, 'expected-text': SAMPLE_EXPECTED };
 const values = () => ({ code: code(), ...Object.fromEntries(FIELDS.map((id) => [id, $(id).value])) });
-const draftKey = () => `mentorlens.draft.${api.email() || ''}`;
 let dirty = false; // edited since the page loaded or the last successful submit
 let busy = false;
 let saveTimer = null;
@@ -177,7 +176,7 @@ async function onSubmit(e) {
   const btn = $('submit-btn');
   busy = true;
   btn.disabled = true;
-  btn.replaceChildren(Object.assign(document.createElement('span'), { className: 'spinner' }), 'Analysing…');
+  btn.replaceChildren(spinner(), 'Analysing…');
   saveDraft();
   try {
     const reply = await api.submit(payload);

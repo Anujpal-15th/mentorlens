@@ -100,11 +100,11 @@ class MeApiTest {
         assertThat(before.get("email").asString()).isEqualTo(email);
         assertThat(before.get("ai").isNull()).isTrue();
 
-        String ai = "{\"provider\":\"ANTHROPIC\",\"model\":\"claude-opus-5-6\",\"hint\":\"a1b2\"}";
+        String ai = "{\"provider\":\"ANTHROPIC\",\"model\":\"claude-opus-5-6\",\"hint\":\"a1b2\",\"readable\":true}";
         assertThat(call(saving(keyJson("ANTHROPIC", null, KEY)), 200)).isEqualTo(M.readTree(ai));
         assertThat(call(get("/api/me"), 200).get("ai")).isEqualTo(M.readTree(ai));
         assertThat(stored().aiKeyCipher).doesNotContain("sk-secret");
-        assertThat(crypto.decrypt(stored().aiKeyCipher)).isEqualTo(KEY);
+        assertThat(crypto.decrypt(stored().aiKeyCipher, stored().id)).isEqualTo(KEY);
     }
 
     @Test
@@ -160,6 +160,49 @@ class MeApiTest {
 
         assertThat(r.get("ok").asBoolean()).isFalse();
         assertThat(r.get("message").asString()).isEqualTo("HTTP 401: the key was rejected");
+    }
+
+    /** A saved key that no longer decrypts, as after a secret change. */
+    private void breakStoredKey() {
+        User u = stored();
+        u.setAiKey(AiProvider.OPENAI, "m", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "a1b2");
+        users.save(u);
+    }
+
+    @Test
+    void unreadableKeyIsReportedByMe() throws Exception {
+        call(saving(keyJson("OPENAI", "m", KEY)), 200);
+        assertThat(call(get("/api/me"), 200).get("ai").get("readable").asBoolean()).isTrue();
+        breakStoredKey();
+        assertThat(call(get("/api/me"), 200).get("ai").get("readable").asBoolean()).isFalse();
+    }
+
+    @Test
+    void testingAnUnreadableKeyNeverCallsTheProvider() throws Exception {
+        breakStoredKey();
+
+        JsonNode r = call(post("/api/me/ai-key/test"), 200);
+
+        assertThat(r.get("message").asString()).isEqualTo("The saved key can no longer be read. Save it again.");
+        verify(providers, never()).complete(any(), any());
+    }
+
+    @Test
+    void testReportsAProviderExceptionWithoutItsMessage() throws Exception {
+        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        when(providers.complete(any(), any())).thenThrow(new IllegalStateException("boom " + KEY));
+
+        assertThat(call(post("/api/me/ai-key/test"), 200)).isEqualTo(
+                M.readTree("{\"ok\":false,\"message\":\"Could not reach the provider or read its reply\"}"));
+    }
+
+    @Test
+    void testReportsABlankReply() throws Exception {
+        call(saving(keyJson("GEMINI", null, KEY)), 200);
+        when(providers.complete(any(), any())).thenReturn("  ");
+
+        assertThat(call(post("/api/me/ai-key/test"), 200))
+                .isEqualTo(M.readTree("{\"ok\":false,\"message\":\"The provider sent an empty reply\"}"));
     }
 
     @Test

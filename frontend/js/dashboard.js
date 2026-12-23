@@ -1,10 +1,11 @@
 // Progress dashboard: stat tiles, score trend, status breakdown and recent submissions.
 import { api, el, svg, icon, alertBox, renderTopBar, requireAuth } from './ui.js';
+import { countUp, motionOK } from './motion.js';
+import { scoreTone } from './format.js';
 import { POLL_MS, SAMPLE_SUBMISSIONS, summarize, scoreSeries, relativeTime, hasPending, resultHref } from './dashboard-model.js';
 
 const $ = (id) => document.getElementById(id);
 const sample = new URLSearchParams(location.search).get('sample') === '1';
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const STATUS = {
   DONE: { label: 'Done', pill: 'pill-good', icon: 'check' },
@@ -86,21 +87,12 @@ function card(i, title, body) {
 
 function tile(i, label, value, animate, note) {
   const out = el('span', { class: 'kpi-value' }, value === null ? '—' : '0');
-  if (value !== null) countUp(out, value, animate);
+  if (value !== null) {
+    if (animate && motionOK()) countUp(out, value);
+    else out.textContent = String(value);
+  }
   return el('div', { class: 'card kpi rise', style: `--i:${i}` }, el('span', { class: 'kpi-label' }, label), out,
     note ? el('span', { class: 'kpi-note' }, note) : null);
-}
-
-function countUp(node, to, animate) {
-  if (!animate || reducedMotion()) { node.textContent = String(to); return; }
-  let start = null;
-  const step = (t) => {
-    start ??= t;
-    const p = Math.min((t - start) / 900, 1);
-    node.textContent = String(Math.round(to * (1 - (1 - p) ** 3)));
-    if (p < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
 }
 
 /* ---------------- Score chart ---------------- */
@@ -170,7 +162,7 @@ function recent(list) {
     const st = STATUS[item.status] || { label: item.status || 'Unknown', pill: '', icon: 'info' };
     const hasScore = Number.isFinite(item.score);
     const score = hasScore ? Math.round(item.score) : null;
-    const tone = !hasScore ? '' : score >= 80 ? 'pill-good' : score >= 50 ? 'pill-warn' : 'pill-bad';
+    const tone = hasScore ? `pill-${scoreTone(score)}` : '';
     const href = resultHref(item, sample);
     const question = item.question || 'Untitled submission';
     return el('li', {},
@@ -219,7 +211,7 @@ if (sample) {
   $('banner').replaceChildren(el('div', { class: 'banner', role: 'note' }, icon('flask'),
     el('div', {}, el('strong', {}, api.token()
       ? el('a', { href: 'dashboard.html' }, 'Example data — go to your dashboard')
-      : 'Example data — sign in to see your own progress'))));
+      : 'Example data — log in to see your own progress'))));
   $('banner').hidden = false;
   load();
 } else if (requireAuth()) load();

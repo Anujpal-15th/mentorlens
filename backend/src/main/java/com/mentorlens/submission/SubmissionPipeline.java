@@ -1,5 +1,6 @@
 package com.mentorlens.submission;
 
+import com.mentorlens.ai.AiCallException;
 import com.mentorlens.ai.AiClient;
 import com.mentorlens.ai.AiFeedback;
 import com.mentorlens.ai.AiKey;
@@ -31,7 +32,6 @@ import tools.jackson.databind.node.ObjectNode;
 public class SubmissionPipeline {
     static final int DAILY_AI_LIMIT = 20;
     private static final Logger log = LoggerFactory.getLogger(SubmissionPipeline.class);
-    private static final double TOLERANCE = 1e-5;
     // the first def that is not a dunder such as __init__
     private static final Pattern METHOD = Pattern.compile("\\bdef\\s+(?!__)(\\w+)\\s*\\(", Pattern.UNICODE_CHARACTER_CLASS);
     private static final String RUNNER_DOWN = "The code runner is unavailable right now. Please try again later.";
@@ -69,15 +69,34 @@ public class SubmissionPipeline {
         ObjectNode result = realRun(run, passed, expected);
 
         boolean wantsAi = !passed && !"UNSUPPORTED".equals(run.outcome());
-        AiKey own = wantsAi ? ownKey(id) : null;
-        if (wantsAi && underDailyLimit(id, own != null)) {
+        AiKey own = null;
+        String ownKeyProblem = null;
+        User owner = wantsAi ? submissions.findOwner(id) : null;
+        if (owner != null && owner.getAiKeyCipher() != null) {
+            try {
+                own = new AiKey(owner.getAiProvider(), owner.getAiModel(),
+                        crypto.decrypt(owner.getAiKeyCipher(), owner.getId()));
+            } catch (RuntimeException e) {
+                log.warn("A saved AI key cannot be read; skipping the AI");
+                ownKeyProblem = "UNREADABLE"; // never fall back to the server's key
+            }
+        }
+        if (wantsAi && ownKeyProblem == null && underDailyLimit(id, own != null)) {
             // saved before the call so a crash or a concurrent worker still sees this use
             s.setAiUsedAt(Instant.now());
             s.setOwnKey(own != null);
             submissions.save(s);
-            Optional<AiFeedback> reply = own == null
-                    ? ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run)
-                    : ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run, own);
+            Optional<AiFeedback> reply = Optional.empty();
+            try {
+                reply = own == null
+                        ? ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run)
+                        : ai.review(s.getQuestion(), s.getCode(), input, s.getFailingExpected(), run, own);
+            } catch (AiCallException e) { // only the own-key call throws
+                ownKeyProblem = e.problem;
+                if (!"UNAVAILABLE".equals(e.problem)) {
+                    s.setAiUsedAt(null); // the provider refused the key or had no credit: not a daily use
+                }
+            }
             if (reply.isPresent()) {
                 AiFeedback fb = reply.get();
                 RunResult correct = keepsMethod(s.getCode(), fb.correctCode())
@@ -97,6 +116,7 @@ public class SubmissionPipeline {
             }
         }
 
+        result.put("ownKeyProblem", ownKeyProblem);
         s.setResultJson(MAPPER.writeValueAsString(result));
         s.setStatus(SubmissionStatus.DONE);
         submissions.save(s);
@@ -133,19 +153,7 @@ public class SubmissionPipeline {
         return names;
     }
 
-    /** The student's saved key, or null to use the server's. */
-    private AiKey ownKey(UUID id) {
-        User u = submissions.findOwner(id);
-        if (u.getAiKeyCipher() == null) return null;
-        try {
-            return new AiKey(u.getAiProvider(), u.getAiModel(), crypto.decrypt(u.getAiKeyCipher()));
-        } catch (RuntimeException e) {
-            log.warn("A saved AI key cannot be read; using the server key");
-            return null;
-        }
-    }
-
-    // ponytail: check-then-call, so concurrent workers may overshoot by up to 3; a lock if cost matters
+    // ponytail: check-then-call, so workers may overshoot the global limit by up to 3; a lock if cost matters
     private boolean underDailyLimit(UUID id, boolean ownKey) {
         Instant today = Instant.now().truncatedTo(ChronoUnit.DAYS);
         return submissions.countAiUsesBySameStudent(id, today) < DAILY_AI_LIMIT
@@ -171,31 +179,8 @@ public class SubmissionPipeline {
     }
 
     private static boolean isCorrect(RunResult run, JsonNode expected) {
-        return "NORMAL".equals(run.outcome()) && run.output() != null && sameValue(expected, run.output());
-    }
-
-    /** JSON equality, except numbers may differ by TOLERANCE, at any depth. */
-    static boolean sameValue(JsonNode a, JsonNode b) {
-        if (a.isNumber() && b.isNumber()) {
-            if (a.isIntegralNumber() && b.isIntegralNumber()) {
-                return a.bigIntegerValue().equals(b.bigIntegerValue()); // doubles would blur large integers
-            }
-            double x = a.asDouble(Double.NaN);
-            double y = b.asDouble(Double.NaN);
-            return x == y || Math.abs(x - y) <= TOLERANCE; // == covers infinities
-        }
-        if (a.isArray() && b.isArray()) {
-            if (a.size() != b.size()) return false;
-            for (int i = 0; i < a.size(); i++) {
-                if (!sameValue(a.get(i), b.get(i))) return false;
-            }
-            return true;
-        }
-        if (a.isObject() && b.isObject()) {
-            return a.size() == b.size()
-                && a.propertyNames().stream().allMatch(n -> b.has(n) && sameValue(a.get(n), b.get(n)));
-        }
-        return a.equals(b);
+        return "NORMAL".equals(run.outcome()) && run.output() != null
+                && RunComparer.sameValue(expected, run.output());
     }
 
     /** All AI fields start null, which is the whole result when no checked reply is available. */
