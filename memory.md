@@ -178,8 +178,9 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
   - The server finishes or re-queues work when it shuts down.
   - Cut-off AI replies are rejected, and the prompt asks for simpler hints.
   - The runner client names the wrong field in its log. The reply limits are in `docs/api-contract.md`, for Aryan.
-- **Design:** Anuj found the look poor on 23 Dec and chose "clean and professional" (like Stripe, Notion or Apple). He rejected an exam-paper, a railway and a signals theme. A new clean direction is being drafted.
+- **Design:** Anuj found the look poor on 23 Dec and chose "clean and professional" (like Stripe, Notion or Apple). He rejected an exam-paper, a railway and a signals theme. The whole site is rebuilt in that style on branch `anuj-clean-design`. The rules are in `docs/company/redesign.md`.
 - **Tests:** backend 219, frontend 79.
+- **Why submissions fail:** nothing serves `POST /run`. Aryan's service on port 8000 has only `/health` and `/analyze`, so the backend gets 404 and reports "code runner unavailable".
 
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.

@@ -34,7 +34,7 @@ class SecurityConfig {
     private final List<String> allowedOrigins;
 
     SecurityConfig(@Value("${app.jwt-secret}") String secret,
-                   @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173}") String origins) {
+                   @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}") String origins) {
         allowedOrigins = Arrays.stream(origins.split(",")).map(String::trim).filter(o -> !o.isEmpty()).toList();
         if (allowedOrigins.stream().anyMatch(o -> o.contains("*"))) {
             throw new IllegalStateException("CORS_ALLOWED_ORIGINS must list exact origins, no wildcard");

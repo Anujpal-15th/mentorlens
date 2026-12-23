@@ -1,5 +1,6 @@
 import { BASE_KEY, DEFAULT_BASE, browserStorage, readKey, writeKey, createApi } from './api.js';
 import { renderTopBar, brandMark, alertBox, safeNext, toast, spinner, bindReveal } from './ui.js';
+import { strands } from './strands.js';
 
 const storage = browserStorage();
 
@@ -91,3 +92,5 @@ $('api-save').addEventListener('click', () => {
   writeKey(storage, BASE_KEY, v || null);
   toast('good', `Backend set to ${v || DEFAULT_BASE}.`);
 });
+
+strands(document.getElementById('strands'), { split: true, at: 0.45 });

@@ -95,13 +95,9 @@ export function icon(name) {
 }
 
 export function brandMark(cls = 'brand-mark') {
-  return svg('svg', { class: cls, viewBox: '0 0 32 32', 'aria-hidden': 'true' },
-    svg('defs', {}, svg('linearGradient', { id: `g-${cls}`, x1: 0, y1: 0, x2: 1, y2: 1 },
-      svg('stop', { offset: '0', 'stop-color': '#6366f1' }), svg('stop', { offset: '1', 'stop-color': '#8b5cf6' }))),
-    svg('rect', { width: 32, height: 32, rx: 8, fill: `url(#g-${cls})` }),
-    svg('circle', { cx: 14, cy: 14, r: 7, fill: 'none', stroke: '#fff', 'stroke-width': 2.4 }),
-    svg('path', { d: 'M19.2 19.2 25 25', stroke: '#fff', 'stroke-width': 2.6, 'stroke-linecap': 'round' }),
-    svg('path', { d: 'M10.5 12.5h7M10.5 15.5h4', stroke: '#fff', 'stroke-width': 1.8, 'stroke-linecap': 'round', opacity: 0.85 }));
+  return svg('svg', { class: cls, viewBox: '0 0 32 32', 'aria-hidden': 'true', fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round' },
+    svg('path', { d: 'M3 13h8c7 0 7-8 18-8', stroke: 'var(--run-yours)' }),
+    svg('path', { d: 'M3 19h8c7 0 7 8 18 8', stroke: 'var(--run-correct)' }));
 }
 
 export function alertBox(kind, text, title) {

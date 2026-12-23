@@ -57,6 +57,7 @@ The result API does not return the submitted code, so the workspace keeps it in 
 | `js/ui.js` | DOM helpers, icons, top bar, auth guard, spinner, Show/Hide, Python highlighting, browser storage. |
 | `js/motion.js` | Reveal on scroll, expand, count-up, the reduced-motion check. |
 | `js/graphics.js` | `illustration(name)`: small `aria-hidden` SVG of the two runs, for `empty`, `waiting`, `error`, `offline`, `locked` and `done`. |
+| `js/strands.js` | The line graphic on the landing and login pages: two bundles that part at the first difference. Canvas, decorative, still under reduced motion. |
 | `js/login.js`, `js/workspace.js`, `js/result.js`, `js/settings.js`, `js/dashboard.js`, `js/landing.js` | Page scripts. |
 | `css/` | `app.css` (colour and motion tokens, shared parts), `graphics.css` (illustrations), `drawings.css` (value drawings), and one file per page: `landing`, `login`, `dashboard`, `workspace`, `result`, `settings`. |
 | `serve.py`, `sample/`, `tests/` | Dev server, recorded sample runs, `node --test` files. |

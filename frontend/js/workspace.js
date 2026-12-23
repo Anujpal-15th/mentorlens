@@ -37,13 +37,13 @@ async function startEditor() {
   try {
     const monaco = await loadMonaco();
     monaco.editor.defineTheme('mentorlens', {
-      base: 'vs-dark', inherit: true, rules: [],
-      colors: { 'editor.background': '#0f1420', 'editor.lineHighlightBackground': '#161d2e', 'editorLineNumber.foreground': '#8b98b4' },
+      base: 'vs', inherit: true, rules: [],
+      colors: { 'editor.background': '#ffffff', 'editor.lineHighlightBackground': '#f3f6f6', 'editor.lineHighlightBorder': '#f3f6f6', 'editorLineNumber.foreground': '#5a6970' },
     });
     $('editor-host').hidden = false;
     editor = monaco.editor.create($('editor-host'), {
       value: fallback.value, placeholder: fallback.placeholder, language: 'python', theme: 'mentorlens', automaticLayout: true,
-      fontFamily: 'JetBrains Mono, Consolas, monospace', fontSize: 13.5, lineHeight: 22,
+      fontFamily: 'Geist Mono, Consolas, monospace', fontSize: 13.5, lineHeight: 22,
       minimap: { enabled: false }, scrollBeyondLastLine: false, tabSize: 4, insertSpaces: true,
       padding: { top: 12 }, renderLineHighlight: 'all', ariaLabel: 'Your solution code',
     });

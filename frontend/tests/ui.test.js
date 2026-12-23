@@ -31,7 +31,7 @@ test('codeTextAndInputBorderColoursMeetContrast', () => {
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   const token = (name) => css.match(new RegExp(`--${name}: #(\\w{6})`))[1];
-  for (const bg of [token('code-bg'), token('code-bg-2'), '182034', '1e2546']) { // panes and array cells
+  for (const bg of [token('code-bg'), token('code-bg-2'), 'ffffff', 'eef2f3']) { // panes, array cells and pointed cells
     assert.ok(ratio(token('code-muted'), bg) >= 4.5, `code-muted on ${bg}`);
   }
   assert.ok(ratio(token('tok-com'), token('code-bg')) >= 4.5, 'comments');

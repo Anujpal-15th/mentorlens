@@ -1,4 +1,4 @@
-/* Replay drawings (dark code panes). Loaded after app.css and refines its cell, pointer and table styles. */
+/* Replay drawings (code panes). Loaded after app.css and refines its cell, pointer and table styles. */
 .drawing-scroll { max-width: 100%; overflow-x: auto; }
 
 .arr { --cell: 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px var(--gap); }
