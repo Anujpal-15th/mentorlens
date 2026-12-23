@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApi, TOKEN_KEY } from '../js/api.js';
-import { summarize, scoreSeries, relativeTime, hasPending, resultHref, SAMPLE_SUBMISSIONS } from '../js/dashboard-model.js';
+import { summarize, scoreSeries, relativeTime, hasPending, resultHref, activityCalendar, SAMPLE_SUBMISSIONS } from '../js/dashboard-model.js';
 import { memoryStorage, fakeFetch } from './helpers.js';
 
 const item = (id, status, score, hintLevel = 0) => ({ id, status, score, hintLevel, question: 'q', createdAt: '2026-12-20T10:15:00Z' });
@@ -59,6 +59,38 @@ test('sampleDataIsNewestFirstAndFinished', () => {
   for (const s of SAMPLE_SUBMISSIONS) assert.equal(typeof s.passed, s.status === 'DONE' ? 'boolean' : 'object');
   const { solved, byStatus } = summarize(SAMPLE_SUBMISSIONS);
   assert.ok(solved > 0 && solved < byStatus.done / 2);
+});
+
+// Local-time dates, so the result does not depend on the machine's time zone.
+const on = (month, day, hour = 12) => ({ createdAt: new Date(2026, month - 1, day, hour).toISOString() });
+const NOW = new Date(2026, 11, 23, 15).getTime(); // a Wednesday
+
+test('activityCalendarCountsPerDayOverTwelveWeeks', () => {
+  const rows = [on(12, 23, 0), on(12, 23, 23), on(12, 21), on(10, 5), on(10, 4), { createdAt: 'nonsense' }, {}];
+  const a = activityCalendar(rows, NOW);
+  assert.equal(a.weeks.length, 12);
+  assert.ok(a.weeks.every((w) => w.length === 7));
+  const days = a.weeks.flat().filter(Boolean);
+  assert.equal(days.length, 11 * 7 + 3); // Thursday to Sunday of this week have not happened
+  assert.deepEqual([days[0].date.getMonth(), days[0].date.getDate(), days[0].date.getDay()], [9, 5, 1]);
+  assert.deepEqual([days.at(-1).count, days.at(-1).level], [2, 2]);
+  assert.equal(days[0].count, 1);
+  assert.deepEqual([a.total, a.activeDays], [4, 3]); // 4 Oct is outside the window
+  assert.match(a.summary, /^4 submissions on 3 days in the last 12 weeks\. Busiest: .*, with 2\.$/);
+  assert.equal(a.note, null);
+});
+
+test('activityCalendarLevelsAndEmpty', () => {
+  const level = (n) => activityCalendar(Array(n).fill(on(12, 23)), NOW).weeks[11][2].level;
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 20].map(level), [0, 1, 2, 3, 3, 4, 4]);
+  assert.equal(activityCalendar([], NOW).summary, 'No submissions in the last 12 weeks.');
+});
+
+test('activityCalendarSaysWhenTheReplyWasCutOff', () => {
+  assert.match(activityCalendar(Array(50).fill(on(12, 1)), NOW).note, /latest 50 submissions/);
+  assert.equal(activityCalendar(Array(49).fill(on(12, 1)), NOW).note, null);
+  // Cut off, but everything missing is older than the window.
+  assert.equal(activityCalendar([...Array(49).fill(on(12, 1)), on(1, 1)], NOW).note, null);
 });
 
 test('listSubmissionsGetsWithToken', async () => {

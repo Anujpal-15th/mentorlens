@@ -1,8 +1,10 @@
-// Progress dashboard: stat tiles, score trend, status breakdown and recent submissions.
+// Progress dashboard: stat tiles, score trend, activity calendar, status breakdown and recent submissions.
 import { api, el, svg, icon, alertBox, renderTopBar, requireAuth } from './ui.js';
-import { countUp, motionOK } from './motion.js';
+import { illustration } from './graphics.js';
 import { scoreTone } from './format.js';
-import { POLL_MS, SAMPLE_SUBMISSIONS, summarize, scoreSeries, relativeTime, hasPending, resultHref } from './dashboard-model.js';
+import {
+  POLL_MS, API_LIMIT, SAMPLE_SUBMISSIONS, summarize, scoreSeries, activityCalendar, relativeTime, hasPending, resultHref,
+} from './dashboard-model.js';
 
 const $ = (id) => document.getElementById(id);
 const sample = new URLSearchParams(location.search).get('sample') === '1';
@@ -56,7 +58,7 @@ function renderSkeleton() {
 
 function render(list, first) {
   const root = $('dash');
-  root.classList.toggle('enter', first); // entrance motion only once, not on every poll
+  root.classList.toggle('enter', first); // the line draws in once, not on every poll
   if (!list.length) {
     series = [];
     root.replaceChildren(emptyState());
@@ -65,34 +67,60 @@ function render(list, first) {
   const s = summarize(list);
   series = scoreSeries(list);
   const chartHost = el('div', { class: 'chart' });
+  const capped = list.length >= API_LIMIT;
   root.replaceChildren(
     el('section', { class: 'kpis', 'aria-labelledby': 'kpi-title' },
-      el('h2', { class: 'sr-only', id: 'kpi-title' }, 'Summary'),
-      tile(0, 'Submissions', s.total, first),
-      tile(1, 'Solved', s.solved, first, `of ${s.byStatus.done} analysed`),
-      tile(2, 'Average score', s.avgScore, first),
-      tile(3, 'Hints used', s.hintsUsed, first)),
+      el('h2', { class: 'sr-only', id: 'kpi-title' }, capped ? `Summary of your latest ${API_LIMIT} submissions` : 'Summary'),
+      solvedTile(s),
+      tile('Submissions', s.total, capped ? `latest ${API_LIMIT} only` : null),
+      tile('Average score', s.avgScore),
+      tile('Hints used', s.hintsUsed)),
     el('div', { class: 'dash-grid' },
-      card(4, 'Score trend', chartHost),
-      card(5, 'Status', breakdown(s))),
-    card(6, 'Recent submissions', recent(list)));
+      el('div', { class: 'dash-col' },
+        card('trend', 'Score trend', chartHost),
+        card('status', 'Status', breakdown(s))),
+      card('activity', 'Activity', calendar(activityCalendar(list)))),
+    card('recent', 'Recent submissions', recent(list)));
   drawChart(chartHost);
 }
 
-function card(i, title, body) {
-  return el('section', { class: 'card rise', style: `--i:${i}`, 'aria-labelledby': `h-${i}` },
-    el('div', { class: 'card-head' }, el('h2', { id: `h-${i}` }, title)),
+function card(id, title, body) {
+  return el('section', { class: 'card', 'aria-labelledby': `h-${id}` },
+    el('div', { class: 'card-head' }, el('h2', { id: `h-${id}` }, title)),
     el('div', { class: 'card-body' }, body));
 }
 
-function tile(i, label, value, animate, note) {
-  const out = el('span', { class: 'kpi-value' }, value === null ? '—' : '0');
-  if (value !== null) {
-    if (animate && motionOK()) countUp(out, value);
-    else out.textContent = String(value);
-  }
-  return el('div', { class: 'card kpi rise', style: `--i:${i}` }, el('span', { class: 'kpi-label' }, label), out,
+function tile(label, value, note) {
+  return el('div', { class: 'card kpi' },
+    el('span', { class: 'kpi-label' }, label),
+    el('span', { class: 'kpi-value' }, value === null ? '—' : value),
     note ? el('span', { class: 'kpi-note' }, note) : null);
+}
+
+// The headline number: runs that passed the student's test, out of those analysed.
+function solvedTile(s) {
+  const done = s.byStatus.done;
+  return el('div', { class: 'card kpi kpi-main' },
+    el('span', { class: 'kpi-label' }, 'Solved'),
+    el('span', {},
+      el('span', { class: 'kpi-value' }, s.solved),
+      el('span', { class: 'kpi-of' }, ` of ${done} analysed`)),
+    el('span', { class: 'meter', 'aria-hidden': 'true' },
+      el('span', { style: `transform:scaleX(${done ? s.solved / done : 0})` })));
+}
+
+/* ---------------- Activity calendar ---------------- */
+
+// The squares are a picture; the sentence under them carries the same facts as text.
+function calendar(a) {
+  return el('div', { class: 'stack' },
+    el('div', { class: 'cal-wrap', 'aria-hidden': 'true' },
+      el('div', { class: 'cal' }, a.weeks.flat().map((day) => (day
+        ? el('span', { class: `day level-${day.level}`, title: day.label })
+        : el('span')))),
+      el('div', { class: 'cal-axis' }, el('span', {}, a.start), el('span', {}, 'This week'))),
+    el('p', {}, a.summary),
+    a.note ? el('p', { class: 'cal-note' }, a.note) : null);
 }
 
 /* ---------------- Score chart ---------------- */
@@ -111,33 +139,40 @@ function drawChart(host) {
     return;
   }
   const W = Math.max(host.clientWidth || 600, 240), H = 220;
-  const left = 36, right = 10, top = 10, bottom = 30;
+  const left = 36, right = 12, top = 24, bottom = 30;
   const x = (i) => left + (i * (W - left - right)) / (series.length - 1);
   const y = (score) => top + ((100 - score) * (H - top - bottom)) / 100;
   const line = series.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.score).toFixed(1)}`).join(' ');
-  const text = (tx, ty, anchor, value) => {
-    const t = svg('text', { x: tx, y: ty, 'text-anchor': anchor });
+  const text = (tx, ty, anchor, value, cls = '') => {
+    const t = svg('text', { x: tx, y: ty, 'text-anchor': anchor, class: cls, 'aria-hidden': 'true' });
     t.textContent = value;
     return t;
   };
   const scores = series.map((p) => p.score);
   const summary = `Score trend over ${series.length} submissions, oldest to newest: from ${scores[0]} to ${scores.at(-1)}, lowest ${Math.min(...scores)}, highest ${Math.max(...scores)}.`;
+  const describe = (p) => `Score ${p.score} · ${shortDate(p.createdAt)} · ${p.question || 'Untitled submission'}`;
+  // Shows the hovered or focused point; the latest one otherwise. Screen readers get each point's label.
+  const readout = el('p', { class: 'chart-readout', 'aria-hidden': 'true' }, describe(series.at(-1)));
+  const show = (p) => () => { readout.textContent = describe(p); };
 
-  host.replaceChildren(svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': summary },
+  host.replaceChildren(svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': summary },
     [0, 50, 100].map((v) => [
       svg('line', { class: 'grid', x1: left, x2: W - right, y1: y(v), y2: y(v) }),
       text(left - 8, y(v) + 4, 'end', String(v)),
     ]).flat(),
     text(left, H - 8, 'start', shortDate(series[0].createdAt)),
-    text((left + W - right) / 2, H - 8, 'middle', 'Score by submission'),
     text(W - right, H - 8, 'end', shortDate(series.at(-1).createdAt)),
     svg('path', { class: 'area', d: `${line} L${x(series.length - 1)} ${y(0)} L${x(0)} ${y(0)} Z` }),
     svg('path', { class: 'line', d: line, pathLength: 1 }),
+    text(W - right + 4, y(scores.at(-1)) - 11, 'end', String(scores.at(-1)), 'last-value'),
     series.map((p, i) => {
-      const title = svg('title');
-      title.textContent = `${p.score} · ${shortDate(p.createdAt)} · ${p.question}`;
-      return svg('circle', { class: 'point', cx: x(i), cy: y(p.score), r: 4.5 }, title);
-    })));
+      const point = svg('g', { class: 'point', tabindex: 0, role: 'img', 'aria-label': describe(p) },
+        svg('circle', { class: 'hit', cx: x(i), cy: y(p.score), r: 12 }),
+        svg('circle', { class: 'dot', cx: x(i), cy: y(p.score), r: 4.5 }));
+      point.addEventListener('pointerenter', show(p));
+      point.addEventListener('focus', show(p));
+      return point;
+    })), readout);
 }
 
 /* ---------------- Status breakdown ---------------- */
@@ -179,13 +214,8 @@ function recent(list) {
 /* ---------------- Empty state ---------------- */
 
 function emptyState() {
-  const art = svg('svg', { class: 'empty-art', viewBox: '0 0 200 120', 'aria-hidden': 'true' },
-    svg('rect', { x: 20, y: 14, width: 160, height: 92, rx: 12, fill: 'var(--accent-soft)' }),
-    svg('path', { d: 'M40 88 70 66 96 74 126 44 160 30', fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': '6 7' }),
-    svg('circle', { cx: 160, cy: 30, r: 7, fill: 'var(--accent)' }),
-    svg('path', { d: 'M38 32h44M38 44h28', stroke: 'var(--border-strong)', 'stroke-width': 5, 'stroke-linecap': 'round' }));
-  return el('section', { class: 'card empty rise' },
-    art,
+  return el('section', { class: 'card empty' },
+    illustration('empty'),
     el('h2', {}, 'No submissions yet'),
     el('p', {}, 'Your scores, hints and history will show up here after your first run.'),
     el('div', { class: 'row' },

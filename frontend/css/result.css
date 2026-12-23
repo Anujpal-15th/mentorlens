@@ -1,1 +1,30 @@
 /* result */
+
+.progress-card .illustration { display: block; width: 200px; max-width: 100%; height: 120px; margin: 0 auto 12px; }
+
+/* A changed variable: old → new, with one flash when the step is first shown. */
+.vars tr.is-changed td { position: relative; animation: none; }
+.vars tr.is-fresh td::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: rgba(250, 204, 21, 0.3); opacity: 0; animation: changed-flash var(--dur-3) var(--ease-out); }
+@keyframes changed-flash { from { opacity: 1; } to { opacity: 0; } }
+.vars .was { color: var(--code-muted); }
+
+/* The scrubber track as two runs that travel together, then part at the first difference. */
+.trace-split { position: absolute; left: 25px; right: 25px; top: 14px; height: 22px; pointer-events: none; }
+.trace-split i { position: absolute; height: 2px; }
+.trace-split i.shared { left: 0; width: calc(100% * var(--at)); }
+.trace-split i.after { left: calc(100% * var(--at) + 14px); right: 0; }
+.trace-split i.yours { top: 8px; background: var(--bad); }
+.trace-split i.right { top: 12px; background: var(--good); }
+.trace-split i.yours.after { top: 2px; }
+.trace-split i.right.after { top: 18px; }
+.trace-split svg { position: absolute; left: calc(100% * var(--at)); top: 0; fill: none; stroke-width: 2; }
+.trace-split path.yours { stroke: var(--bad); }
+.trace-split path.right { stroke: var(--good); }
+.trace-split:not([hidden]) + input[type="range"]::-webkit-slider-runnable-track { background: transparent; }
+.trace-split:not([hidden]) + input[type="range"]::-moz-range-track { background: transparent; }
+.trace-split:not([hidden]) + input[type="range"]::-moz-range-progress { background: transparent; }
+
+/* The split point: a small ring that widens around the thumb when the replay is on it. */
+.diff-marker { top: 19px; width: 12px; height: 12px; margin-left: -6px; box-sizing: border-box; background: var(--surface); border: 2px solid var(--accent); border-radius: 50%; }
+.diff-marker.is-at { transform: none; box-shadow: none; background: transparent; border-color: transparent; outline: 2px solid var(--accent); outline-offset: 4px; }
+.diff-marker::after { top: 15px; }

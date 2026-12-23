@@ -53,14 +53,14 @@ export function createReplay(yours, correct, firstDifference) {
 
 const vars = (step) => (step && step.variables && typeof step.variables === 'object' ? step.variables : {});
 
-// Names present in both steps whose values differ.
+// Names present in both steps whose values differ. Floats get the same slack as the backend's RunComparer.
 export function differingVariables(a, b) {
   const out = new Set();
   if (!a || !b) return out;
   const va = vars(a);
   const vb = vars(b);
   for (const name of Object.keys(va)) {
-    if (name in vb && !sameValue(va[name], vb[name])) out.add(name);
+    if (Object.hasOwn(vb, name) && !sameValue(va[name], vb[name], 1e-5)) out.add(name);
   }
   return out;
 }
@@ -71,7 +71,7 @@ export function changedVariables(prev, cur) {
   if (!prev || !cur) return out;
   const vp = vars(prev);
   for (const [name, value] of Object.entries(vars(cur))) {
-    if (!(name in vp) || !sameValue(vp[name], value)) out.add(name);
+    if (!Object.hasOwn(vp, name) || !sameValue(vp[name], value)) out.add(name);
   }
   return out;
 }

@@ -38,3 +38,9 @@ test('codeTextAndInputBorderColoursMeetContrast', () => {
   const border = css.match(/\.input, textarea\.input \{[^}]*border: 1px solid #(\w{6})/)[1];
   assert.ok(ratio(border, 'ffffff') >= 3, 'input border');
 });
+
+test('pageTransitionsAreOffForReducedMotionAndNoNavLinkIsHidden', () => {
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /prefers-reduced-motion: no-preference\) \{\s*@view-transition \{ navigation: auto; \}/);
+  assert.doesNotMatch(css, /\.nav a[^{]*\{[^}]*display: none/);
+});

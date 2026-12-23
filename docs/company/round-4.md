@@ -29,3 +29,15 @@ Requested by Anuj. Wave 1 is the frontend, wave 2 the backend. Each agent owns i
 | 8 | Shared design | css/app.css, js/ui.js, js/motion.js, tests/ui.test.js |
 | 9 | Graphics set | js/graphics.js, css/graphics.css, 404.html, tests/graphics.test.js |
 | 10 | Quality | js/replay.js, js/format.js, js/api.js, tests/replay.test.js, tests/api.test.js, new tests/pages.test.js, README.md |
+
+## Wave 1 result
+- **Built:** all 10 frontend jobs, by 10 agents in parallel.
+- **Planner's integration check** in the browser at 1280px and 360px. Fixed:
+  - The landing labels overlapped, and the light strip clashed with the dark panel.
+  - The student's line is now on top in every drawing. Agents had chosen different orders.
+  - Two animations shared the name `draw`, so one overrode the other.
+  - The dashboard had an empty block under the score chart.
+  - `serve.py` now serves `404.html`.
+  - `countUp` was unused, so it is deleted.
+- **Tests:** frontend 62 → 77.
+- **Not checked:** Firefox and Safari, a screen reader, and reduced motion in a real browser.

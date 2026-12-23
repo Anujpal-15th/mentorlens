@@ -240,3 +240,19 @@ test('ownKeyProblemIsExplained', () => {
   assert.equal(message(null), null);
   assert.equal(message(undefined), null); // older replies have no field
 });
+
+/* ---- round 4 ---- */
+import { varRows } from '../js/result-model.js';
+
+test('changedVariablesCarryTheirOldValue', () => {
+  const prev = { variables: { left: 0, seen: [1] } };
+  const step = { variables: { left: 1, seen: [1], right: 4 } };
+  assert.deepEqual(varRows(prev, step).map((v) => [v.name, v.changed, v.was, v.value]), [
+    ['left', true, '0', '1'],
+    ['seen', false, null, '[1]'],
+    ['right', true, null, '4'],
+  ]);
+  assert.ok(varRows(prev, step, true).every((v) => !v.changed && v.was === null)); // run already ended
+  assert.ok(varRows(null, step).every((v) => !v.changed));
+  assert.deepEqual(varRows(null, null), []);
+});

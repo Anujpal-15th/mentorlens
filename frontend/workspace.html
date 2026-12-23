@@ -66,11 +66,21 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6z"/><path d="M12 8v4M12 15.5h.01"/></svg>
             <span><strong>Third-party AI notice.</strong> Your code, question and test are sent to a third-party AI provider (Google Gemini, or the one you chose in Settings) to write the explanation and hints. Your code itself runs in MentorLens's own sandbox.</span>
           </div>
-          <div id="submit-message" aria-live="polite"></div>
-          <button class="btn btn-primary btn-block" id="submit-btn" type="submit">Analyse my solution</button>
-          <span class="kbd-hint submit-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to submit</span>
         </div>
       </section>
+
+      <div class="card submit-bar">
+        <div id="submit-message" aria-live="polite"></div>
+        <div class="submit-row">
+          <ul class="progress" aria-label="What you need to add">
+            <li data-step="code">Code<span class="sr-only">: needed</span></li>
+            <li data-step="question">Question<span class="sr-only">: needed</span></li>
+            <li data-step="test">Failing test<span class="sr-only">: needed</span></li>
+          </ul>
+          <span class="kbd-hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></span>
+          <button class="btn btn-primary" id="submit-btn" type="submit">Analyse my solution</button>
+        </div>
+      </div>
     </form>
   </main>
 </body>

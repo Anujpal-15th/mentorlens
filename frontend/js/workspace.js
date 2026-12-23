@@ -79,6 +79,23 @@ export function missingFields({ code, question, failingTest }) {
   ].filter(Boolean);
 }
 
+// The three things a student gives, each done when none of its fields is missing.
+export function steps(payload) {
+  const missing = new Set(missingFields(payload).map(([id]) => id));
+  return {
+    code: !missing.has('code'),
+    question: !missing.has('question'),
+    test: !missing.has('input-text') && !missing.has('expected-text'),
+  };
+}
+
+const readPayload = () => ({
+  language: 'python',
+  question: $('question').value.trim(),
+  code: code(),
+  failingTest: { inputText: $('input-text').value.trim(), expectedText: $('expected-text').value.trim() },
+});
+
 // Keydown filter for the plain editor: true when Tab should indent. Esc, then Tab, leaves the field.
 export function tabIndenter() {
   let leave = false;
@@ -90,7 +107,7 @@ export function tabIndenter() {
   };
 }
 
-/* Draft, counters */
+/* Draft, counters, progress */
 
 // Counters only appear from 80% of a field's limit.
 function count(id, length, max) {
@@ -100,7 +117,16 @@ function count(id, length, max) {
   node.classList.toggle('is-over', length >= max);
 }
 
+function updateProgress() {
+  for (const [step, done] of Object.entries(steps(readPayload()))) {
+    const item = document.querySelector(`[data-step="${step}"]`);
+    item.classList.toggle('is-done', done);
+    item.querySelector('span').textContent = done ? ': added' : ': needed';
+  }
+}
+
 function updateCounts() {
+  updateProgress();
   count('code', code().length, CODE_MAX);
   for (const id of FIELDS) count(id, $(id).value.length, $(id).maxLength);
 }
@@ -113,6 +139,7 @@ function saveDraft() {
 
 function changed() {
   dirty = true;
+  $('submit-message').replaceChildren(); // an old error no longer describes the form
   updateCounts();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveDraft, 400);
@@ -155,12 +182,8 @@ function show(kind, text, title) {
 async function onSubmit(e) {
   e.preventDefault();
   if (busy) return;
-  const payload = {
-    language: 'python',
-    question: $('question').value.trim(),
-    code: code(),
-    failingTest: { inputText: $('input-text').value.trim(), expectedText: $('expected-text').value.trim() },
-  };
+  const payload = readPayload();
+  $('submit-message').replaceChildren();
   clearInvalid();
   const missing = missingFields(payload);
   if (missing.length) {
@@ -205,6 +228,7 @@ if (typeof document !== 'undefined' && requireAuth()) { // the guard lets node t
   const draft = loadJson(draftKey());
   const restored = draft && Object.keys(EXAMPLE).every((k) => typeof draft[k] === 'string');
   if (restored) fill(draft);
+  else updateCounts(); // the browser may have refilled fields itself
   if (restored && Object.keys(EXAMPLE).some((k) => draft[k].trim())) toast('info', 'Your draft was restored.');
   $('submit-form').addEventListener('submit', onSubmit);
   $('submit-form').addEventListener('input', (e) => {

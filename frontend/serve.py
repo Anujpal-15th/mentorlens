@@ -9,6 +9,18 @@ class Handler(SimpleHTTPRequestHandler):
     # Set here because Windows can map .js to text/plain, which browsers refuse for modules.
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript'}
 
+    def send_error(self, code, message=None, explain=None):
+        if code != 404:
+            return super().send_error(code, message, explain)
+        with open(os.path.join(self.directory, '404.html'), 'rb') as f:
+            page = f.read()
+        self.send_response(404)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(page)))
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(page)
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-cache')  # revalidate, so modules are never stale
         super().end_headers()

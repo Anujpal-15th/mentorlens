@@ -54,6 +54,10 @@
           </div>
           <div class="timeline">
             <label class="sr-only" for="scrubber">Step</label>
+            <div class="trace-split" id="trace-split" aria-hidden="true" hidden>
+              <i class="yours shared"></i><i class="right shared"></i><i class="yours after"></i><i class="right after"></i>
+              <svg viewBox="0 0 14 22" width="14" height="22" focusable="false"><path class="yours" d="M0 9C7 9 7 3 14 3"/><path class="right" d="M0 13C7 13 7 19 14 19"/></svg>
+            </div>
             <input type="range" id="scrubber" min="0" max="0" value="0" step="1">
             <div class="diff-marker" id="diff-marker" data-label="first difference" hidden></div>
           </div>

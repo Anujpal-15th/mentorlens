@@ -1,1 +1,19 @@
-/* graphics */
+/* Illustrations (js/graphics.js). Without motion every drawing shows its finished state. */
+.illustration { display: block; width: 200px; max-width: 100%; height: auto; margin: 0 auto 14px; }
+.illustration .line, .illustration .lock, .illustration .ring { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.illustration .line-yours { stroke: var(--bad); }
+.illustration .line-correct { stroke: var(--good); }
+.illustration .lock { stroke: var(--accent); }
+.illustration .ring { stroke: var(--accent); }
+.illustration .track { opacity: 0.18; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Loops only while the drawing is on screen, which is only while work is running. */
+  .illustration-waiting > .line { stroke-dasharray: 35 200; animation: advance calc(var(--dur-3) * 6) linear infinite; }
+  .illustration-done > .line { stroke-dasharray: 100; animation: line-draw var(--dur-3) var(--ease-out) backwards; }
+}
+@keyframes advance { from { stroke-dashoffset: 35; } to { stroke-dashoffset: -100; } }
+@keyframes line-draw { from { stroke-dashoffset: 100; } }
+
+/* 404.html */
+.empty h1 { color: var(--ink); margin-bottom: 6px; }

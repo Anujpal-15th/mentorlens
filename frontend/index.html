@@ -35,9 +35,10 @@
           </div>
           <button type="button" class="demo-pause" id="demo-pause" aria-label="Pause animation">Pause</button>
         </div>
-        <div id="demo" class="demo-frame" data-side="yours" role="img" aria-label="Animation of a Two Sum solution and its correct version running step by step. They match until step 8, line 9, where left is 1 in your run but should be 0.">
+        <div id="demo" class="demo-frame" data-side="yours" role="img" aria-label="Animation of a Two Sum solution and its correct version running step by step. Two lines, your run and the correct run, travel together and split at step 8, line 9, where left is 1 in your run but should be 0.">
           <div aria-hidden="true">
             <div class="demo-head"><span>Two Sum · numbers = [2,7,11,15], target = 9</span><span id="demo-step" class="chip-dark"></span></div>
+            <div class="trace" id="trace"></div>
             <div class="demo-panes">
               <div class="demo-pane" data-pane="yours"><p>Your code</p><ol class="code" id="code-yours"></ol></div>
               <div class="demo-pane" data-pane="correct"><p>Correct version · lines 9 and 11 swapped</p><ol class="code" id="code-correct"></ol></div>
@@ -54,33 +55,24 @@
 
     <section class="band wrap" aria-labelledby="how-title">
       <h2 id="how-title" class="section-title">How it works</h2>
-      <ol class="how" data-reveal>
-        <li style="--i:0"><span class="how-icon" data-icon="flask"></span><h3>Paste</h3><p>Your Python <code>Solution</code> class, the question and the failing test.</p></li>
-        <li style="--i:1"><span class="how-icon" data-icon="play"></span><h3>We run it</h3><p>Your code is executed for real and every step is recorded.</p></li>
-        <li style="--i:2"><span class="how-icon" data-icon="target"></span><h3>Compare with a verified run</h3><p>An AI-written correct version is run too, checked, then compared with yours.</p></li>
-        <li style="--i:3"><span class="how-icon" data-icon="sparkle"></span><h3>Hints before answers</h3><p>You get a nudge first. The full answer comes last, when you ask.</p></li>
+      <ol class="how">
+        <li data-line="paste"><h3>Paste</h3><p>Your Python <code>Solution</code> class, the question and the failing test.</p></li>
+        <li data-line="run"><h3>We run it</h3><p>Your code is executed for real and every step is recorded.</p></li>
+        <li data-line="compare"><h3>Compare with a verified run</h3><p>An AI-written correct version is run too, checked, then compared with yours.</p></li>
+        <li data-line="fix"><h3>Hints before answers</h3><p>You get a nudge first. The full answer comes last, when you ask.</p></li>
       </ol>
     </section>
 
     <section class="band wrap" aria-labelledby="features-title">
       <h2 id="features-title" class="section-title">Built to help you learn, not just pass</h2>
-      <ul class="features" data-reveal>
-        <li class="card" style="--i:0"><span class="how-icon" data-icon="play"></span><h3>Real execution trace</h3><p>Lines and variables come from actually running your code, not from a guess. Replay it step by step.</p></li>
-        <li class="card" style="--i:1"><span class="how-icon" data-icon="target"></span><h3>First-difference finder</h3><p>The first step where your run and the correct run part ways, with the line and the value.</p></li>
-        <li class="card" style="--i:2"><span class="how-icon" data-icon="sparkle"></span><h3>Hint ladder</h3><p>Four levels, from a gentle question to the corrected code. Climb only as far as you need.</p></li>
-        <li class="card" style="--i:3"><span class="how-icon" data-icon="check"></span><h3>Quality score</h3><p><span class="mono">Q = 100 − 15·bugs − 5·style</span>, so you can see what to clean up.</p></li>
-        <li class="card" style="--i:4"><span class="how-icon" data-icon="shield"></span><h3>Privacy, plainly</h3><p>Code runs in MentorLens’s own sandbox. Your question and code are sent to Google Gemini, or the AI provider you choose, to write the explanations.</p></li>
-        <li class="card" style="--i:5"><span class="how-icon" data-icon="arrow"></span><h3>Progress dashboard</h3><p>Look back at your submissions and mistakes. <a href="dashboard.html?sample=1">See the sample dashboard</a></p></li>
+      <ul class="features">
+        <li><h3>Real execution trace</h3><p>Lines and variables come from actually running your code, not from a guess. Replay it step by step.</p></li>
+        <li><h3>First-difference finder</h3><p>The first step where your run and the correct run part ways, with the line and the value.</p></li>
+        <li><h3>Hint ladder</h3><p>Four levels, from a gentle question to the corrected code. Climb only as far as you need.</p></li>
+        <li><h3>Quality score</h3><p><span class="mono">Q = 100 − 15·bugs − 5·style</span>, from 0 to 100, so you can see what to clean up.</p></li>
+        <li><h3>Privacy, plainly</h3><p>Code runs in MentorLens’s own sandbox. Your question and code are sent to Google Gemini, or the AI provider you choose, to write the explanations.</p></li>
+        <li><h3>Progress dashboard</h3><p>Look back at your submissions and mistakes. <a href="dashboard.html?sample=1">See the sample dashboard</a></p></li>
       </ul>
-    </section>
-
-    <section class="band wrap" aria-label="MentorLens in numbers">
-      <dl class="stats" data-reveal>
-        <div style="--i:0"><dt>hint levels, the last one is the answer</dt><dd data-count="4">4</dd></div>
-        <div style="--i:1"><dt>first difference, pinpointed</dt><dd data-count="1">1</dd></div>
-        <div style="--i:2"><dt>runs compared: yours and a verified one</dt><dd data-count="2">2</dd></div>
-        <div style="--i:3"><dt>quality score range</dt><dd data-count="100" data-prefix="0–">0–100</dd></div>
-      </dl>
     </section>
   </main>
   <footer class="foot">

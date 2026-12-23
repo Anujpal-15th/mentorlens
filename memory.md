@@ -167,7 +167,13 @@ Anuj chose to have Claude build the frontend (originally Abhi's). Run with `pyth
 - **First difference:** uses the same number tolerance as the output check.
 - **Frontend:** copied helpers merged into `ui.js`, `motion.js` and `format.js`; one name for the sample link.
 - **Tests:** backend 188, frontend 62.
-- **Next:** round 4 with 10 frontend and 10 backend agents (Anuj's request), focused on graphics and motion.
+
+## Company iteration, round 4 (23 Dec, branch `anuj-iteration-4`)
+- **Process:** Anuj wants 10 frontend and 10 backend agents in each run, focused on graphics and motion. Each agent owns its own files, and the brief is in `docs/company/round-4.md`.
+- **Design idea:** two lines run together and part at the first difference. The student's line is red and on top, the correct one is green, and a ring marks the split. `js/graphics.js` draws the empty, waiting, error, offline, locked and done states with it.
+- **Wave 1, frontend (done):** landing hero, dashboard activity calendar, split timeline and old → new values in the replay, sliding array pointers, two-part login, workspace tick marks with a fixed submit bar, provider cards in Settings, page transitions, a 404 page, and `tests/pages.test.js`, which checks every page.
+- **Wave 2, backend:** 10 agents, not started yet.
+- **Tests:** frontend 77.
 
 ## Open review points for Aryan
 - Disable Pylint rules `C0103`, `C0114`, `C0115`, `C0116` and `R0903`, which flag names LeetCode forces on students.

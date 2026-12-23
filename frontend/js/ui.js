@@ -123,7 +123,7 @@ export function toast(kind, text) {
 export function renderTopBar(active) {
   const host = document.getElementById('topbar');
   if (!host) return;
-  const link = (href, label, key, cls) => el('a', { href, class: cls, 'aria-current': active === key ? 'page' : null }, label);
+  const link = (href, label, key) => el('a', { href, 'aria-current': active === key ? 'page' : null }, label);
   const email = api.email();
   const signedIn = Boolean(api.token());
   const account = el('div', { class: 'account' });
@@ -146,8 +146,7 @@ export function renderTopBar(active) {
     el('nav', { class: 'nav', 'aria-label': 'Main' },
       signedIn ? link('dashboard.html', 'Dashboard', 'dashboard') : null,
       link('workspace.html', 'New submission', 'workspace'),
-      // On narrow screens only the icon shows; the text stays readable to screen readers.
-      signedIn ? link('settings.html', [icon('settings'), el('span', {}, 'Settings')], 'settings', 'nav-settings') : null,
+      signedIn ? link('settings.html', 'Settings', 'settings') : null,
       link('result.html?sample=1', 'Sample', 'sample')),
     account));
 }

@@ -1,1 +1,24 @@
 /* login */
+
+/* Anchored to the top, so the taller sign-up form grows downward instead of re-centring. */
+.auth-wrap { grid-template-columns: minmax(0, 420px); place-items: stretch center; place-content: start center; padding-top: clamp(24px, 10vh, 96px); }
+.auth-aside { display: none; }
+
+@media (min-width: 900px) {
+  .auth-wrap { grid-template-columns: 420px minmax(0, 380px); column-gap: 24px; }
+  .auth-aside { display: block; padding: 40px 32px; border: 1px solid var(--border); border-radius: var(--radius); }
+  .auth-aside svg { display: block; width: 100%; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .auth-aside p { margin-top: 24px; color: var(--ink-2); }
+  .auth-hero p { display: none; } /* the panel says it */
+}
+
+.trace-good { stroke: var(--good); }
+.trace-bad { stroke: var(--bad); }
+.trace-split { stroke: var(--accent); fill: var(--bg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .trace-good, .trace-bad { stroke-dasharray: 1; animation: trace-draw var(--dur-3) var(--ease-out) both; }
+  .trace-split { animation: trace-split var(--dur-2) var(--ease-out) var(--dur-1) both; }
+}
+@keyframes trace-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes trace-split { from { opacity: 0; } }

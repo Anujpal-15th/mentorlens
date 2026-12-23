@@ -1,1 +1,27 @@
-/* drawings */
+/* Replay drawings (dark code panes). Loaded after app.css and refines its cell, pointer and table styles. */
+.drawing-scroll { max-width: 100%; overflow-x: auto; }
+
+.arr { --cell: 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px var(--gap); }
+.arr.chars { --cell: 34px; }
+.slot { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: var(--cell); max-width: 100%; }
+.arr .cell, .arr.chars .cell { box-sizing: border-box; width: 100%; min-height: 36px; justify-content: center; align-items: center; padding: 2px 4px; text-align: center; overflow-wrap: anywhere; }
+.arr .cell.wide { padding: 2px 8px; }
+.arr > .cell.is-empty { width: auto; }
+.idx { font: 500 10px/1.2 var(--font-mono); color: var(--code-muted); }
+.ptrs, .ptr { position: static; }
+.slot .ptr { width: auto; transition: none; }
+.is-empty { color: var(--code-muted); border-style: dashed; }
+
+/* A changed value: a ring that fades. Only opacity moves. */
+.drawing [data-k] { position: relative; }
+.drawing .is-changed::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--code-current-bar); border-radius: inherit; background: var(--code-current); opacity: 0; animation: changed 1.2s var(--ease-out); pointer-events: none; }
+@keyframes changed { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
+/* Without motion the ring simply stays until the next step. */
+@media (prefers-reduced-motion: reduce) { .drawing .is-changed::after { opacity: 1; } }
+
+.dict { max-width: 100%; }
+.dict td { overflow-wrap: anywhere; vertical-align: top; }
+.chain { flex-wrap: wrap; row-gap: 8px; }
+.chain .link { display: inline-flex; align-items: center; max-width: 100%; }
+.chain .node { min-width: 38px; height: auto; min-height: 38px; white-space: normal; overflow-wrap: anywhere; }
+.json { max-height: 220px; overflow: auto; }

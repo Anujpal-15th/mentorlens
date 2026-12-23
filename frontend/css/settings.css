@@ -1,1 +1,25 @@
 /* settings */
+
+.saved-key { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.saved-facts { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 20px; }
+.saved-facts dl { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0; min-width: 0; }
+.saved-facts dt { font-size: 0.75rem; color: var(--muted); }
+.saved-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.providers { border: 0; margin: 0; padding: 0; min-width: 0; }
+.providers legend { padding: 0; margin-bottom: 6px; }
+.provider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.provider { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1); }
+.provider:hover { border-color: var(--accent); }
+.provider:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.provider:has(:focus-visible) { box-shadow: var(--focus); }
+.provider input { margin: 3px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
+.provider input:focus-visible { box-shadow: none; } /* the card carries the ring */
+.provider strong { display: block; font-size: 0.9rem; }
+.provider span span { display: block; font-size: 0.8rem; color: var(--muted); }
+
+.action-note { display: flex; gap: 7px; align-items: flex-start; flex: 1 1 12rem; min-width: 0; font-size: 0.85rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.action-note svg, .action-note .spinner { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.action-note .spinner { border-width: 2px; }
+.action-note.is-good { color: var(--good); }
+.action-note.is-error { color: var(--bad); }

@@ -1,5 +1,6 @@
 // Result page logic without the DOM: URL parsing, polling, and the view-model the page renders.
 import { formatValue } from './format.js';
+import { changedVariables } from './replay.js';
 
 export const POLL_MS = 2000;
 
@@ -134,6 +135,19 @@ export function resultView(r) {
     mistakeType: humanize(r.mistakeType),
     hint: explanation && r.hint && r.hint.text ? r.hint : null,
   };
+}
+
+// The variables table at one step. `was` is the previous value of a variable that changed on this step.
+// A held run (already ended) changes nothing.
+export function varRows(prev, step, held = false) {
+  const vars = step?.variables || {};
+  const changed = held ? new Set() : changedVariables(prev, step);
+  return Object.keys(vars).map((name) => ({
+    name,
+    value: formatValue(vars[name]),
+    changed: changed.has(name),
+    was: changed.has(name) && Object.hasOwn(prev.variables || {}, name) ? formatValue(prev.variables[name]) : null,
+  }));
 }
 
 // Marks lines of `after` that differ from `before`. Same line count: compare line by line,

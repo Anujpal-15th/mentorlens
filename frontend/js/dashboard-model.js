@@ -2,6 +2,8 @@
 
 export const POLL_MS = 4000;
 export const SERIES_LIMIT = 20;
+export const API_LIMIT = 50; // GET /api/submissions returns no more rows than this
+export const CALENDAR_WEEKS = 12;
 
 const PENDING = new Set(['QUEUED', 'RUNNING']);
 
@@ -29,6 +31,52 @@ export function summarize(list) {
     hintsUsed,
     byStatus,
   };
+}
+
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const dayName = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Submissions per local day for the last 12 weeks. Columns are Monday-first weeks, the last one is
+// the current week; days after today are null. `level` is the cell intensity, 0 to 4.
+export function activityCalendar(list, now = Date.now()) {
+  const counts = new Map();
+  let oldest = null;
+  for (const s of list) {
+    const d = new Date(s.createdAt ?? NaN);
+    if (Number.isNaN(d.getTime())) continue;
+    counts.set(dayKey(d), (counts.get(dayKey(d)) || 0) + 1);
+    if (!oldest || d < oldest) oldest = d;
+  }
+  const today = new Date(now);
+  const weekday = (today.getDay() + 6) % 7; // Monday = 0
+  const back = (CALENDAR_WEEKS - 1) * 7 + weekday;
+  // Calendar arithmetic, not milliseconds, so a clock change cannot skip or repeat a day.
+  const dayAt = (i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - back + i);
+  let total = 0;
+  let activeDays = 0;
+  let busiest = null;
+  const weeks = Array.from({ length: CALENDAR_WEEKS }, (_, w) => Array.from({ length: 7 }, (_, d) => {
+    const i = w * 7 + d;
+    if (i > back) return null;
+    const date = dayAt(i);
+    const count = counts.get(dayKey(date)) || 0;
+    const day = { date, count, level: count < 3 ? count : count < 5 ? 3 : 4, label: `${dayName(date)}: ${plural(count, 'submission')}` };
+    if (count) {
+      total += count;
+      activeDays++;
+      if (!busiest || count >= busiest.count) busiest = day;
+    }
+    return day;
+  }));
+  const summary = total
+    ? `${plural(total, 'submission')} on ${plural(activeDays, 'day')} in the last ${CALENDAR_WEEKS} weeks. Busiest: ${dayName(busiest.date)}, with ${busiest.count}.`
+    : `No submissions in the last ${CALENDAR_WEEKS} weeks.`;
+  // A full reply means older rows were cut off, so days before the oldest one are unknown.
+  const note = list.length >= API_LIMIT && oldest && oldest >= dayAt(0)
+    ? `Counts only your latest ${API_LIMIT} submissions. Days before ${dayName(oldest)} are not included, and that day may be partial.`
+    : null;
+  return { weeks, total, activeDays, start: dayName(dayAt(0)), summary, note };
 }
 
 // The latest scored DONE submissions, oldest first.
